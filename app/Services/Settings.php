@@ -11,7 +11,7 @@ final class Settings
     public const DEFAULTS = [
         'site_name' => 'OviLink',
         'registration' => 'open',            // open | closed
-        'single_user' => '0',                // '1' = personal install: / shows the owner's profile
+        'single_user' => '0',                // '1' = personal install: sign-ups closed (does NOT change what / shows)
         'default_theme' => 'ovi',
         'analytics_retention_days' => '730',
         'verification_min_account_days' => '7',

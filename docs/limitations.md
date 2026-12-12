@@ -1,4 +1,4 @@
-# Known limitations (1.0.0-rc.1)
+# Known limitations (1.1.0-rc.1)
 
 This is an honest list of what this release candidate does not do yet, or has not been verified to do.
 
@@ -31,3 +31,8 @@ This is an honest list of what this release candidate does not do yet, or has no
 - Apache, LiteSpeed and nginx configurations are provided as examples. Only PHP's built-in server was used in testing.
 - The **Ovi integrations** have not been tested against live Ovi services (see [integrations.md](integrations.md)).
 - Accessibility follows WCAG 2.2 AA practice (labels, focus states, keyboard reordering, reduced motion), but no formal audit with assistive technology has been done. Custom theme colours can be set to low-contrast combinations; the editor reminds owners to check contrast but does not enforce it.
+
+- Analytics dashboards are unchanged from 1.0 (summary, top links, referrers, devices, CSV export); richer comparison charts are planned.
+- The builder has no guided first-run checklist yet; the new-profile wizard and templates are the onboarding path.
+- Background video and custom fonts are uploaded files; there is no transcoding, so keep videos short and small.
+- The service worker only provides installability and static-asset caching; there is no offline editing.

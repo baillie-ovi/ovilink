@@ -119,6 +119,69 @@ final class Uploads
         return ['id' => $id, 'filename' => $name, 'url' => media_url($name), 'width' => $nw, 'height' => $nh, 'size' => strlen($out)];
     }
 
+    public const MAX_VIDEO_BYTES = 12 * 1024 * 1024;
+    public const MAX_FONT_BYTES = 1024 * 1024;
+
+    /** Background video: MP4 (ISO base media) or WebM (EBML). Sniffed by magic bytes, never executed. */
+    public function storeVideo(array $file, int $userId, ?int $quotaBytes = null): array
+    {
+        $bytes = $this->readUploadedFile($file, 'Choose a video to upload.');
+        if (strlen($bytes) > self::MAX_VIDEO_BYTES) {
+            throw new HttpException(422, '', ['file' => 'Background videos must be under 12 MB. Compress or trim the clip.']);
+        }
+        if (substr($bytes, 4, 4) === 'ftyp') {
+            $ext = 'mp4';
+            $mime = 'video/mp4';
+        } elseif (substr($bytes, 0, 4) === "\x1A\x45\xDF\xA3") {
+            $ext = 'webm';
+            $mime = 'video/webm';
+        } else {
+            throw new HttpException(422, '', ['file' => 'Use an MP4 (H.264) or WebM video.']);
+        }
+        return $this->storeRaw($bytes, $ext, $mime, $userId, $quotaBytes);
+    }
+
+    /** Custom font: WOFF2 only (magic "wOF2"). */
+    public function storeFont(array $file, int $userId, ?int $quotaBytes = null): array
+    {
+        $bytes = $this->readUploadedFile($file, 'Choose a font file to upload.');
+        if (strlen($bytes) > self::MAX_FONT_BYTES) {
+            throw new HttpException(422, '', ['file' => 'Font files must be under 1 MB.']);
+        }
+        if (substr($bytes, 0, 4) !== 'wOF2') {
+            throw new HttpException(422, '', ['file' => 'Upload a .woff2 font file.']);
+        }
+        return $this->storeRaw($bytes, 'woff2', 'font/woff2', $userId, $quotaBytes);
+    }
+
+    private function readUploadedFile(array $file, string $missing): string
+    {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new HttpException(422, '', ['file' => ($file['error'] ?? 0) === UPLOAD_ERR_NO_FILE ? $missing : 'The upload failed or the file is too large.']);
+        }
+        $tmp = (string) $file['tmp_name'];
+        if (!defined('OVILINK_TESTING') && !is_uploaded_file($tmp)) {
+            throw new HttpException(422, '', ['file' => 'The upload failed. Please try again.']);
+        }
+        return (string) file_get_contents($tmp);
+    }
+
+    private function storeRaw(string $bytes, string $ext, string $mime, int $userId, ?int $quotaBytes): array
+    {
+        if ($quotaBytes !== null && $this->usedBytes($userId) + strlen($bytes) > $quotaBytes) {
+            throw new HttpException(403, 'Your storage allowance is full. Delete unused files first.');
+        }
+        if (!is_dir($this->dir)) {
+            mkdir($this->dir, 0750, true);
+        }
+        $name = bin2hex(random_bytes(16)) . '.' . $ext;
+        if (file_put_contents($this->dir . '/' . $name, $bytes, LOCK_EX) === false) {
+            throw new HttpException(500, 'Could not save the file. Check storage/ is writable.');
+        }
+        $id = $this->db->insert('uploads', ['user_id' => $userId, 'filename' => $name, 'mime' => $mime, 'size' => strlen($bytes), 'width' => 0, 'height' => 0, 'created_at' => now()]);
+        return ['id' => $id, 'filename' => $name, 'url' => media_url($name), 'width' => 0, 'height' => 0, 'size' => strlen($bytes)];
+    }
+
     private function orient(\GdImage $img, string $bytes): \GdImage
     {
         $exif = @exif_read_data('data://image/jpeg;base64,' . base64_encode($bytes));
@@ -141,7 +204,7 @@ final class Uploads
 
     public function path(string $filename): ?string
     {
-        if (!preg_match('/^[a-f0-9]{32}\.(webp|jpg|png|gif)$/', $filename)) {
+        if (!preg_match('/^[a-f0-9]{32}\.(webp|jpg|png|gif|mp4|webm|woff2)$/', $filename)) {
             return null;
         }
         $p = $this->dir . '/' . $filename;

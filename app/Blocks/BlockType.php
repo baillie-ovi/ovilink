@@ -108,8 +108,23 @@ abstract class BlockType
         if ($errors) {
             throw new HttpException(422, 'Please check the block settings', $errors);
         }
+        // Appearance options shared by every block type (reserved "_" keys).
+        $size = (string) ($input['_size'] ?? '');
+        if (isset(self::SIZES[$size]) && $size !== '') {
+            $clean['_size'] = $size;
+        }
+        $anim = (string) ($input['_anim'] ?? '');
+        if (isset(self::ANIMS[$anim]) && $anim !== '') {
+            $clean['_anim'] = $anim;
+        }
         return $clean;
     }
+
+    /** Bento/grid footprint of a block. */
+    public const SIZES = ['' => 'Automatic', 'half' => 'Half width', 'wide' => 'Full width', 'tall' => 'Tall (2 rows)', 'big' => 'Large (2×2)'];
+
+    /** Per-block animation. */
+    public const ANIMS = ['' => 'Theme default', 'none' => 'None', 'pulse' => 'Pulse', 'shine' => 'Shine', 'wiggle' => 'Wiggle', 'glow' => 'Glow', 'float' => 'Float', 'bounce' => 'Bounce'];
 
     private function sanitizeFields(array $fields, array $input, BlockContext $ctx, array &$errors, string $prefix): array
     {
@@ -212,6 +227,8 @@ abstract class BlockType
             'fields' => $this->fields(),
             'defaults' => $this->defaults(),
             'supports' => $this->supports(),
+            'sizes' => self::SIZES,
+            'anims' => self::ANIMS,
         ];
     }
 }

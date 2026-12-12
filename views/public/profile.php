@@ -1,9 +1,9 @@
 <?php
 /** @var array $profile @var array $theme @var string[] $blocksHtml */
-$avatar = media_url($profile['avatar']);
+$avatar = !empty($isSample) ? $profile['avatar'] : media_url($profile['avatar']);
 $initials = mb_strtoupper(implode('', array_map(fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/', trim($profile['title'])) ?: [], 0, 2))));
 ?>
-<div class="ovl-bg" aria-hidden="true"></div>
+<div class="ovl-bg<?= !empty($theme['bg_anim']) ? ' bga bga--' . e($theme['bg_anim']) : '' ?>" aria-hidden="true"><?php if (!empty($theme['bg_anim'])): ?><i></i><i></i><i></i><?php endif; ?><?php if (!empty($theme['bg_video'])): ?><video class="ovl-bg__video" src="<?= e($theme['bg_video']) ?>" autoplay muted loop playsinline preload="metadata"></video><span class="ovl-bg__shade"></span><?php endif; ?></div>
 <main class="ovl-page" id="main">
     <header class="ovl-head">
         <?php if ($theme['avatar'] !== 'hidden'): ?>

@@ -15,19 +15,21 @@ final class PublicController extends Controller
     public function home(Request $req): Response
     {
         $s = $this->app->settings();
-        if ($s->bool('single_user')) {
-            $p = $this->app->db()->one("SELECT p.* FROM profiles p JOIN users u ON u.id = p.user_id WHERE u.role = 'admin' AND p.is_published = 1 ORDER BY p.id LIMIT 1");
-            if ($p) {
-                return $this->show($p, $req, url('/'));
-            }
-        }
+        // The root of the application host is ALWAYS the marketing home page.
+        // Profiles live at /{slug}; only a verified custom domain may map its
+        // own root to a profile (see App::dispatch and Routes::domain).
         $count = (int) $this->app->db()->value('SELECT COUNT(*) FROM profiles WHERE is_published = 1');
         return $this->view('public/home', [
             'siteName' => $s->get('site_name'),
             'tagline' => $s->get('homepage_tagline'),
             'canRegister' => $s->get('registration') === 'open' && !$s->bool('single_user'),
             'profileCount' => $count,
-        ], 'layouts/minimal');
+        ], 'layouts/marketing');
+    }
+
+    public function selfHosting(Request $req): Response
+    {
+        return $this->view('public/self-hosting', ['siteName' => $this->app->settings()->get('site_name'), 'title' => 'Self-hosting guide'], 'layouts/marketing');
     }
 
     public function profile(Request $req, string $slug): Response
@@ -76,9 +78,71 @@ final class PublicController extends Controller
         return (new ProfileRenderer($this->app))->render($p, false, $notices, $canonical);
     }
 
+    /** Real renderer, in-memory sample profile: /examples/{theme}?p=maya|cafe|band&layout=&anim=&button= */
+    public function example(Request $req, string $theme): Response
+    {
+        if (!\OviLink\Services\Themes::exists($theme)) {
+            throw new HttpException(404);
+        }
+        $q = $req->query;
+        $design = [];
+        foreach (['layout' => 'layout', 'button' => 'button', 'link_anim' => 'link_anim', 'bg_anim' => 'bg_anim', 'entrance' => 'entrance'] as $in => $out) {
+            if (isset($q[$in]) && is_string($q[$in])) {
+                $design[$out] = $q[$in];
+            }
+        }
+        if (!empty($design['bg_anim'])) {
+            $design['bg_type'] = 'animated';
+        }
+        if (isset($q['mini'])) {
+            $design['entrance'] = 'none';
+        }
+        $design = \OviLink\Services\Themes::cleanDesign($design, fn () => false);
+        $p = \OviLink\Services\Samples::build((string) ($q['p'] ?? 'maya'), $theme, $design);
+        $blocks = $p['_blocks'];
+        unset($p['_blocks']);
+        $res = (new ProfileRenderer($this->app))->render($p, true, [], null, $blocks);
+        $res->header('cache-control', 'public, max-age=300');
+        $res->header('x-robots-tag', 'noindex');
+        return $res;
+    }
+
+    public function manifest(Request $req): Response
+    {
+        $name = (string) $this->app->settings()->get('site_name', 'OviLink');
+        $m = [
+            'name' => $name, 'short_name' => mb_strimwidth($name, 0, 12), 'description' => 'Your link-in-bio pages, analytics and editor.',
+            'id' => path('dashboard'), 'start_url' => path('dashboard') . '?source=pwa', 'scope' => rtrim(path('/'), '/') . '/',
+            'display' => 'standalone', 'orientation' => 'any', 'background_color' => '#0C0D11', 'theme_color' => '#5B3DF5', 'categories' => ['productivity', 'social'],
+            'icons' => [
+                ['src' => asset('img/icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => asset('img/icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => asset('img/icon-maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ],
+            'shortcuts' => [['name' => 'New page', 'url' => path('dashboard/new')], ['name' => 'My pages', 'url' => path('dashboard')]],
+        ];
+        return new Response(json_encode($m, JSON_UNESCAPED_SLASHES), 200, ['content-type' => 'application/manifest+json; charset=utf-8', 'cache-control' => 'public, max-age=3600']);
+    }
+
+    public function serviceWorker(Request $req): Response
+    {
+        $js = (string) file_get_contents(OVILINK_ROOT . '/public/assets/js/sw.js');
+        $js = str_replace(['__VERSION__', "'__BASE__'"], [trim((string) @file_get_contents(OVILINK_ROOT . '/VERSION')), json_encode(base_path())], $js);
+        return new Response($js, 200, ['content-type' => 'text/javascript; charset=utf-8', 'cache-control' => 'no-cache', 'service-worker-allowed' => rtrim(path('/'), '/') . '/']);
+    }
+
     public function preview(Request $req, string $id): Response
     {
         $p = $this->ownedProfile($id);
+        // Theme thumbnails: ?theme=key shows the owner's own content in that theme (never saved).
+        // Colour/background overrides are dropped so the thumbnail shows the theme itself.
+        $try = (string) ($req->query['theme'] ?? '');
+        if ($try !== '' && isset(\OviLink\Services\Themes::all()[$try])) {
+            $d = json_in($p['design']);
+            foreach (['bg_type', 'bg', 'bg2', 'bg_angle', 'bg_image', 'bg_video', 'bg_anim', 'text', 'accent', 'btn_bg', 'btn_text', 'font_heading', 'font_body', 'button', 'radius', 'border'] as $k) unset($d[$k]);
+            $p['theme'] = $try;
+            $p['design'] = json_encode($d ?: new \stdClass());
+        }
         return (new ProfileRenderer($this->app))->render($p, true);
     }
 
@@ -158,21 +222,37 @@ final class PublicController extends Controller
         if (!$path) {
             throw new HttpException(404);
         }
-        $mime = match (pathinfo($file, PATHINFO_EXTENSION)) {
-            'webp' => 'image/webp', 'png' => 'image/png', 'gif' => 'image/gif', default => 'image/jpeg',
+        $ext = pathinfo($file, PATHINFO_EXTENSION);
+        $mime = match ($ext) {
+            'webp' => 'image/webp', 'png' => 'image/png', 'gif' => 'image/gif', 'mp4' => 'video/mp4', 'webm' => 'video/webm', 'woff2' => 'font/woff2', default => 'image/jpeg',
         };
-        $etag = '"' . substr(md5($file . filesize($path)), 0, 16) . '"';
+        $size = (int) filesize($path);
+        $etag = '"' . substr(md5($file . $size), 0, 16) . '"';
         if (($req->header('if-none-match') ?? '') === $etag) {
             return new Response('', 304, ['etag' => $etag, 'cache-control' => 'public, max-age=31536000, immutable']);
         }
-        $res = new Response('', 200, [
+        $headers = [
             'content-type' => $mime,
-            'content-length' => (string) filesize($path),
             'cache-control' => 'public, max-age=31536000, immutable',
             'etag' => $etag,
-            'content-security-policy' => "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+            'accept-ranges' => 'bytes',
+            'content-security-policy' => "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
             'cross-origin-resource-policy' => 'cross-origin',
-        ]);
+        ];
+        // Byte ranges: Safari/iOS will not play video without them.
+        if (in_array($ext, ['mp4', 'webm'], true) && preg_match('/^bytes=(\d*)-(\d*)$/', (string) $req->header('range'), $m) && ($m[1] !== '' || $m[2] !== '')) {
+            $start = $m[1] === '' ? max(0, $size - (int) $m[2]) : (int) $m[1];
+            $end = $m[1] === '' || $m[2] === '' ? $size - 1 : min((int) $m[2], $size - 1);
+            if ($start > $end || $start >= $size) {
+                return new Response('', 416, ['content-range' => "bytes */$size"]);
+            }
+            $fh = fopen($path, 'rb');
+            fseek($fh, $start);
+            $chunk = (string) fread($fh, $end - $start + 1);
+            fclose($fh);
+            return new Response($req->method === 'HEAD' ? '' : $chunk, 206, $headers + ['content-range' => "bytes $start-$end/$size", 'content-length' => (string) strlen($chunk)]);
+        }
+        $res = new Response('', 200, $headers + ['content-length' => (string) $size]);
         $res->file = $req->method === 'HEAD' ? null : $path;
         return $res;
     }

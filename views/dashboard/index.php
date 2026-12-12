@@ -31,6 +31,7 @@
         <div class="pcard__foot">
             <a class="btn btn--primary btn--sm grow" href="<?= e(path('dashboard/p/' . $p['id'])) ?>"><?= icon('pencil') ?>Edit</a>
             <a class="btn btn--sm" href="<?= e(path('dashboard/p/' . $p['id'] . '/analytics')) ?>" aria-label="Analytics for <?= e($p['title']) ?>"><?= icon('chart') ?></a>
+            <?php if ($canCreate): ?><form method="post" action="<?= e(path('dashboard/p/' . $p['id'] . '/duplicate')) ?>"><?= csrf_field() ?><button class="btn btn--sm" type="submit" aria-label="Duplicate <?= e($p['title']) ?>" title="Duplicate"><?= icon('copy') ?></button></form><?php endif; ?>
             <a class="btn btn--sm" href="<?= e(path('dashboard/p/' . $p['id'] . '/settings')) ?>" aria-label="Settings for <?= e($p['title']) ?>"><?= icon('settings') ?></a>
         </div>
     </article>

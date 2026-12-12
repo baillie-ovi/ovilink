@@ -22,6 +22,15 @@ final class Themes
         'playfair' => ['Playfair Display', 'playfair-display', [400, 700], 'ui-serif, Georgia, serif'],
         'dmserif' => ['DM Serif Display', 'dm-serif-display', [400], 'ui-serif, Georgia, serif'],
         'mono' => ['JetBrains Mono', 'jetbrains-mono', [400, 600], 'ui-monospace, SFMono-Regular, Menlo, monospace'],
+        'dmsans' => ['DM Sans', 'dm-sans', [400, 500, 600, 700], 'ui-sans-serif, system-ui, sans-serif'],
+        'manrope' => ['Manrope', 'manrope', [400, 500, 600, 700], 'ui-sans-serif, system-ui, sans-serif'],
+        'sora' => ['Sora', 'sora', [400, 500, 600, 700], 'ui-sans-serif, system-ui, sans-serif'],
+        'bricolage' => ['Bricolage Grotesque', 'bricolage-grotesque', [400, 500, 600, 700], 'ui-sans-serif, system-ui, sans-serif'],
+        'unbounded' => ['Unbounded', 'unbounded', [400, 500, 600, 700], 'ui-sans-serif, system-ui, sans-serif'],
+        'lora' => ['Lora', 'lora', [400, 500, 600, 700], 'ui-serif, Georgia, serif'],
+        'cormorant' => ['Cormorant Garamond', 'cormorant-garamond', [400, 500, 600, 700], 'ui-serif, Georgia, serif'],
+        'caveat' => ['Caveat', 'caveat', [400, 500, 600, 700], 'cursive'],
+        'custom' => ['Custom font', '', [], 'ui-sans-serif, system-ui, sans-serif'],
         'system' => ['System', '', [], 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'],
     ];
 
@@ -29,6 +38,14 @@ final class Themes
         'soft' => 'Soft', 'filled' => 'Filled', 'outline' => 'Outline', 'hard' => 'Hard shadow',
         'glass' => 'Glass', 'rule' => 'Ruled list', 'underline' => 'Underline',
     ];
+
+    public const LAYOUTS = ['stack' => 'Stack', 'grid' => 'Grid', 'bento' => 'Bento'];
+    public const GAPS = ['tight' => 8, 'normal' => 14, 'relaxed' => 22, 'airy' => 30];
+    public const BORDERS = ['theme' => 'Theme', 'none' => 'None', 'thin' => 'Thin', 'thick' => 'Thick'];
+    public const WIDTHS = ['narrow' => 480, 'normal' => 600, 'wide' => 760];
+    public const LINK_ANIMS = ['none' => 'None', 'pulse' => 'Pulse', 'shine' => 'Shine', 'wiggle' => 'Wiggle', 'glow' => 'Glow', 'float' => 'Float', 'bounce' => 'Bounce'];
+    public const BG_ANIMS = ['aurora' => 'Aurora', 'mesh' => 'Mesh drift', 'waves' => 'Waves', 'stars' => 'Starfield', 'gradient' => 'Shifting gradient', 'grain' => 'Film grain', 'dots' => 'Moving dots'];
+    public const ENTRANCES = ['rise' => 'Rise', 'fade' => 'Fade', 'scale' => 'Pop', 'slide' => 'Slide', 'none' => 'None'];
 
     public const RADII = ['theme' => 'Theme default', 'square' => 'Square', 'rounded' => 'Rounded', 'pill' => 'Pill'];
 
@@ -137,7 +154,33 @@ final class Themes
             }
         }
         $bgType = $in['bg_type'] ?? 'theme';
-        $out['bg_type'] = in_array($bgType, ['theme', 'solid', 'gradient', 'image'], true) ? $bgType : 'theme';
+        $out['bg_type'] = in_array($bgType, ['theme', 'solid', 'gradient', 'image', 'animated', 'video'], true) ? $bgType : 'theme';
+        $anim = (string) ($in['bg_anim'] ?? 'aurora');
+        $out['bg_anim'] = isset(self::BG_ANIMS[$anim]) ? $anim : 'aurora';
+        $vid = (string) ($in['bg_video'] ?? '');
+        if ($vid !== '' && preg_match('/^[a-f0-9]{32}\.(mp4|webm)$/', $vid) && $ownsUpload($vid)) {
+            $out['bg_video'] = $vid;
+        } elseif ($out['bg_type'] === 'video') {
+            $out['bg_type'] = 'theme';
+        }
+        $font = (string) ($in['font_custom'] ?? '');
+        if ($font !== '' && preg_match('/^[a-f0-9]{32}\.woff2$/', $font) && $ownsUpload($font)) {
+            $out['font_custom'] = $font;
+        }
+        foreach (['layout' => self::LAYOUTS, 'border' => self::BORDERS, 'link_anim' => self::LINK_ANIMS, 'entrance' => self::ENTRANCES] as $k => $set) {
+            if (isset($in[$k]) && is_string($in[$k]) && isset($set[$in[$k]])) {
+                $out[$k] = $in[$k];
+            }
+        }
+        if (isset($in['gap']) && is_string($in['gap']) && isset(self::GAPS[$in['gap']])) {
+            $out['gap'] = $in['gap'];
+        }
+        if (isset($in['width']) && is_string($in['width']) && isset(self::WIDTHS[$in['width']])) {
+            $out['width'] = $in['width'];
+        }
+        if (isset($in['font_scale'])) {
+            $out['font_scale'] = max(90, min(125, (int) $in['font_scale']));
+        }
         $out['bg_angle'] = max(0, min(360, (int) ($in['bg_angle'] ?? 160)));
         $img = (string) ($in['bg_image'] ?? '');
         if ($img !== '' && preg_match('/^[a-f0-9]{32}\.(webp|jpg|png|gif)$/', $img) && $ownsUpload($img)) {
@@ -147,7 +190,7 @@ final class Themes
         }
         $out['bg_dim'] = max(0, min(80, (int) ($in['bg_dim'] ?? 35)));
         foreach (['font_heading', 'font_body'] as $k) {
-            if (isset($in[$k]) && isset(self::FONTS[$in[$k]])) {
+            if (isset($in[$k]) && is_string($in[$k]) && isset(self::FONTS[$in[$k]]) && ($in[$k] !== 'custom' || isset($out['font_custom']))) {
                 $out[$k] = $in[$k];
             }
         }
@@ -196,7 +239,21 @@ final class Themes
             $shade = $t['mode'] === 'dark' ? '0,0,0' : '255,255,255';
             $r['bg_image'] = sprintf('linear-gradient(rgba(%s,%.2f), rgba(%s,%.2f)), url("%s")', $shade, $dim, $shade, $dim, $src);
             $r['bg_cover'] = true;
+        } elseif ($type === 'animated') {
+            $r['bg_anim'] = $design['bg_anim'] ?? 'aurora';
+            if (!empty($design['bg'])) {
+                $r['bg'] = $design['bg'];
+            }
+            if (!empty($design['bg2'])) {
+                $r['bg2'] = $design['bg2'];
+            }
+            $r['bg_image'] = 'none';
+        } elseif ($type === 'video' && !empty($design['bg_video'])) {
+            $r['bg_video'] = media_url($design['bg_video']);
+            $r['bg_dim'] = (int) ($design['bg_dim'] ?? 35);
+            $r['bg_image'] = 'none';
         }
+        $r['custom_font'] = !empty($design['font_custom']) ? media_url($design['font_custom']) : null;
         $r['heading'] = $design['font_heading'] ?? $t['heading'];
         $r['body'] = $design['font_body'] ?? $t['body'];
         $r['button'] = $design['button'] ?? $t['button'];
@@ -207,6 +264,19 @@ final class Themes
         $r['align'] = $design['align'] ?? $t['align'];
         $r['avatar'] = $design['avatar'] ?? $t['avatar'];
         $r['animations'] = $design['animations'] ?? true;
+        $r['layout'] = $design['layout'] ?? 'stack';
+        $r['gap'] = self::GAPS[$design['gap'] ?? 'normal'];
+        $r['page_width'] = self::WIDTHS[$design['width'] ?? 'normal'];
+        $r['border_mode'] = $design['border'] ?? 'theme';
+        $r['link_anim'] = $design['link_anim'] ?? 'none';
+        $r['entrance'] = $design['entrance'] ?? 'rise';
+        $r['font_scale'] = (int) ($design['font_scale'] ?? 100);
+        if ($r['heading'] === 'custom' && !$r['custom_font']) {
+            $r['heading'] = $t['heading'];
+        }
+        if ($r['body'] === 'custom' && !$r['custom_font']) {
+            $r['body'] = $t['body'];
+        }
         $r['btn_bg'] ??= $r['surface'];
         $r['btn_text'] ??= $r['text'];
         $r['shadow_color'] ??= $r['border'];
@@ -216,14 +286,20 @@ final class Themes
     /** CSS custom properties for a resolved theme. Values are pre-validated. */
     public static function cssVars(array $r): string
     {
-        $font = static fn (string $k) => (self::FONTS[$k][0] === 'System' ? '' : '"' . self::FONTS[$k][0] . '", ') . self::FONTS[$k][3];
+        $font = static fn (string $k) => ($k === 'custom' ? '"OviCustom", ' : (self::FONTS[$k][0] === 'System' ? '' : '"' . self::FONTS[$k][0] . '", ')) . self::FONTS[$k][3];
         $safe = static fn (string $v) => preg_replace('/[^#a-zA-Z0-9(),.%\s"\/:_-]/', '', $v) ?? '';
         $vars = [
             '--bg' => $r['bg'], '--bg-image' => $r['bg_image'], '--surface' => $r['surface'], '--border' => $r['border'],
             '--text' => $r['text'], '--muted' => $r['muted'], '--accent' => $r['accent'], '--accent-text' => $r['accent_text'],
             '--btn-bg' => $r['btn_bg'], '--btn-text' => $r['btn_text'], '--radius' => $r['radius'], '--shadow-color' => $r['shadow_color'],
             '--font-h' => $font($r['heading']), '--font-b' => $font($r['body']),
+            '--gap' => ($r['gap'] ?? 14) . 'px', '--page-w' => ($r['page_width'] ?? 600) . 'px',
+            '--bw' => ['none' => '0px', 'thin' => '1px', 'thick' => '3px'][$r['border_mode'] ?? 'theme'] ?? '',
+            '--bg2' => $r['bg2'] ?? ($r['accent']), '--dim' => (string) (((int) ($r['bg_dim'] ?? 35)) / 100), '--fs' => ((int) ($r['font_scale'] ?? 100)) . '%',
         ];
+        if (($vars['--bw'] ?? '') === '') {
+            unset($vars['--bw']);
+        }
         $css = '';
         foreach ($vars as $k => $v) {
             $css .= $k . ':' . $safe((string) $v) . ';';
@@ -232,10 +308,16 @@ final class Themes
     }
 
     /** @font-face rules for only the fonts a profile uses. */
-    public static function fontFaces(array $keys): string
+    public static function fontFaces(array $keys, ?string $customUrl = null): string
     {
         $css = '';
+        if ($customUrl && in_array('custom', $keys, true)) {
+            $css .= '@font-face{font-family:"OviCustom";font-style:normal;font-weight:100 900;font-display:swap;src:url("' . $customUrl . '") format("woff2")}';
+        }
         foreach (array_unique($keys) as $k) {
+            if ($k === 'custom') {
+                continue;
+            }
             [$family, $slug, $weights] = self::FONTS[$k] ?? self::FONTS['system'];
             foreach ($weights as $w) {
                 $css .= '@font-face{font-family:"' . $family . '";font-style:normal;font-weight:' . $w . ';font-display:swap;src:url("' . asset("fonts/$slug-latin-$w-normal.woff2") . '") format("woff2")}';

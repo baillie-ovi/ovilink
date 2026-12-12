@@ -10,7 +10,7 @@
 </div></section>
 <section class="card"><div class="card__head"><h2>Accounts</h2></div><div class="card__body stack">
     <div class="field"><label for="registration">New sign-ups</label><select class="select" id="registration" name="registration" style="max-width:320px"><option value="open" <?= $s['registration'] === 'open' ? 'selected' : '' ?>>Open — anyone can register</option><option value="closed" <?= $s['registration'] === 'closed' ? 'selected' : '' ?>>Closed — admins add users with the CLI</option></select></div>
-    <label class="switch"><input type="checkbox" name="single_user" value="1" <?= $s['single_user'] === '1' ? 'checked' : '' ?>><span class="switch__track"></span><span><strong>Single-user mode</strong> — the home page shows the first admin’s profile; registration is disabled.</span></label>
+    <label class="switch"><input type="checkbox" name="single_user" value="1" <?= $s['single_user'] === '1' ? 'checked' : '' ?>><span class="switch__track"></span><span><strong>Single-user mode</strong> — registration is disabled. The home page always stays the OviLink home page.</span></label>
     <div class="field"><label for="reserved_slugs">Extra reserved URLs</label><input class="input" id="reserved_slugs" name="reserved_slugs" value="<?= e($s['reserved_slugs']) ?>" placeholder="pricing, careers, brand"><span class="help">Comma-separated. System paths are always reserved.</span></div>
 </div></section>
 <section class="card"><div class="card__head"><h2>Analytics & verification</h2></div><div class="card__body grid-2">

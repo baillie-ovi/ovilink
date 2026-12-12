@@ -16,7 +16,7 @@ There is **nothing to compile and no Composer step**.
    the included root `.htaccess` routes everything into `public/` and blocks the private folders.
 3. Make sure `storage/` is writable by PHP (usually it already is).
 4. Visit your site. You'll be taken to `/install`:
-   - choose **Just me** (personal page at `/`) or **Many people** (open sign-ups),
+   - choose **Many people** (open sign-ups) or **Just me** (sign-ups closed). Either way the home page `/` is the OviLink home page and profiles live at `/your-name`,
    - pick **SQLite** unless you already have a PostgreSQL/MySQL database,
    - create your administrator account,
    - optionally add the four demonstration profiles.

@@ -27,7 +27,7 @@ final class Routes
         $r->post('/s/{id:\d+}', [C\PublicController::class, 'subscribe'], ['csrf' => false, 'limit' => ['subscribe', 10, 600]]);
         $r->get('/vcard/{id:\d+}', [C\PublicController::class, 'vcard']);
         $r->post('/api/track', [C\PublicController::class, 'track'], ['csrf' => false, 'limit' => ['track', 120, 60]]);
-        $r->get('/media/{file:[a-f0-9]{32}\.(?:webp|jpg|png|gif)}', [C\PublicController::class, 'media']);
+        $r->get('/media/{file:[a-f0-9]{32}\.(?:webp|jpg|png|gif|mp4|webm|woff2)}', [C\PublicController::class, 'media']);
         $r->get('/report/{slug}', [C\PublicController::class, 'reportForm']);
         $r->post('/report/{slug}', [C\PublicController::class, 'report'], ['csrf' => false, 'limit' => ['report', 5, 3600]]);
         $r->get('/robots.txt', [C\PublicController::class, 'robots']);
@@ -42,8 +42,12 @@ final class Routes
         // Public
         $r->get('/', [C\PublicController::class, 'home']);
         $r->get('/sitemap.xml', [C\PublicController::class, 'sitemap']);
+        $r->get('/examples/{theme:[a-z0-9]+}', [C\PublicController::class, 'example']);
+        $r->get('/manifest.webmanifest', [C\PublicController::class, 'manifest']);
+        $r->get('/sw.js', [C\PublicController::class, 'serviceWorker']);
         $r->get('/health', [C\PublicController::class, 'health']);
         $r->get('/internal/tls-check', [C\PublicController::class, 'tlsCheck']);
+        $r->get('/docs/self-hosting', [C\PublicController::class, 'selfHosting']);
         $r->get('/docs/api', [C\ApiController::class, 'docs']);
         $r->get('/api/v1/openapi.json', [C\ApiController::class, 'openapi']);
         self::publicShared($r);
@@ -64,6 +68,7 @@ final class Routes
         $r->get('/dashboard', [C\DashboardController::class, 'index'], $u);
         $r->get('/dashboard/new', [C\DashboardController::class, 'newProfile'], $u);
         $r->post('/dashboard/new', [C\DashboardController::class, 'createProfile'], $u + ['limit' => ['newprofile', 20, 3600]]);
+        $r->post('/dashboard/p/{id:\d+}/duplicate', [C\DashboardController::class, 'duplicateProfile'], $u + ['limit' => ['newprofile', 20, 3600]]);
         $r->post('/dashboard/import', [C\DashboardController::class, 'import'], $u + ['limit' => ['import', 10, 3600]]);
         $r->get('/dashboard/p/{id:\d+}', [C\DashboardController::class, 'builder'], $u);
         $r->get('/dashboard/p/{id:\d+}/analytics', [C\DashboardController::class, 'analytics'], $u);
@@ -101,6 +106,7 @@ final class Routes
         $r->get('/api/v1/profiles/{id:\d+}', [C\ApiController::class, 'profile'], $u);
         $r->add(['PATCH', 'POST'], '/api/v1/profiles/{id:\d+}', [C\ApiController::class, 'updateProfile'], $u + ['limit' => ['api-write', 240, 60]]);
         $r->add('DELETE', '/api/v1/profiles/{id:\d+}', [C\ApiController::class, 'deleteProfile'], $u);
+        $r->post('/api/v1/profiles/{id:\d+}/duplicate', [C\ApiController::class, 'duplicateProfile'], $u + ['limit' => ['newprofile', 20, 3600]]);
         $r->get('/api/v1/profiles/{id:\d+}/blocks', [C\ApiController::class, 'blocks'], $u);
         $r->post('/api/v1/profiles/{id:\d+}/blocks', [C\ApiController::class, 'addBlock'], $u + ['limit' => ['api-write', 240, 60]]);
         $r->post('/api/v1/profiles/{id:\d+}/blocks/reorder', [C\ApiController::class, 'reorder'], $u + ['limit' => ['api-write', 240, 60]]);
@@ -112,6 +118,8 @@ final class Routes
         $r->post('/api/v1/blocks/{id:\d+}/duplicate', [C\ApiController::class, 'duplicateBlock'], $u);
         $r->get('/api/v1/uploads', [C\ApiController::class, 'uploads'], $u);
         $r->post('/api/v1/uploads', [C\ApiController::class, 'upload'], $u + ['limit' => ['upload', 60, 3600]]);
+        $r->post('/api/v1/uploads/video', [C\ApiController::class, 'uploadVideo'], $u + ['limit' => ['upload', 60, 3600]]);
+        $r->post('/api/v1/uploads/font', [C\ApiController::class, 'uploadFont'], $u + ['limit' => ['upload', 60, 3600]]);
         $r->add('DELETE', '/api/v1/uploads/{id:\d+}', [C\ApiController::class, 'deleteUpload'], $u);
 
         // Admin

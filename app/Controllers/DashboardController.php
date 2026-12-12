@@ -37,7 +37,7 @@ final class DashboardController extends Controller
     public function newProfile(Request $req): Response
     {
         $u = $this->user();
-        return $this->view('dashboard/new', ['themes' => Themes::all(), 'suggested' => $this->app->profiles()->suggestSlug($u['name']), 'user' => $u, 'welcome' => isset($req->query['welcome'])]);
+        return $this->view('dashboard/new', ['templates' => \OviLink\Demo::templates(), 'themes' => Themes::all(), 'suggested' => $this->app->profiles()->suggestSlug($u['name']), 'user' => $u, 'welcome' => isset($req->query['welcome'])]);
     }
 
     public function createProfile(Request $req): Response
@@ -47,10 +47,30 @@ final class DashboardController extends Controller
         if (!$this->app->entitlements()->within($u, 'profiles', $count)) {
             throw new HttpException(403, 'Your plan’s profile limit has been reached.');
         }
-        $d = Validator::make($req->all(), ['title' => 'required|string|max:120', 'slug' => 'required|slug', 'theme' => 'nullable|string|max:40', 'starter' => 'nullable|in:blank,creator,business,musician'])->validated();
+        $d = Validator::make($req->all(), ['title' => 'required|string|max:120', 'slug' => 'required|slug', 'theme' => 'nullable|string|max:40', 'starter' => 'nullable|string|max:30', 'template' => 'nullable|string|max:30'])->validated();
+        $tplKey = $d['template'] ?? $d['starter'] ?? 'blank';
+        $tpl = \OviLink\Demo::templates()[$tplKey] ?? \OviLink\Demo::templates()['blank'];
         $p = $this->app->profiles()->create($u, $d);
-        \OviLink\Demo::starter($this->app, $u, $p, $d['starter'] ?? 'blank');
-        return $this->redirect('dashboard/p/' . $p['id']);
+        // A theme picked explicitly wins over the template's own theme.
+        $picked = ($d['theme'] ?? '') !== '' && \OviLink\Services\Themes::exists($d['theme']) ? $d['theme'] : null;
+        $p = \OviLink\Demo::starter($this->app, $u, $p, $tplKey);
+        if ($picked !== null && $picked !== $tpl['theme']) {
+            $this->app->profiles()->update($p, ['theme' => $picked]);
+        }
+        return $this->redirect('dashboard/p/' . $p['id'] . ($count === 0 ? '?welcome=1' : ''));
+    }
+
+    public function duplicateProfile(Request $req, string $id): Response
+    {
+        $u = $this->user();
+        $p = $this->ownedProfile($id);
+        $count = count($this->app->profiles()->forUser((int) $u['id']));
+        if (!$this->app->entitlements()->within($u, 'profiles', $count)) {
+            throw new HttpException(403, 'Your plan’s profile limit has been reached.');
+        }
+        $copy = $this->app->profiles()->duplicate($u, $p);
+        $this->app->flash('ok', 'Duplicated as “' . $copy['title'] . '”. The copy is a draft until you publish it.');
+        return $this->redirect('dashboard/p/' . $copy['id']);
     }
 
     public function import(Request $req): Response
@@ -80,6 +100,8 @@ final class DashboardController extends Controller
             'fonts' => array_map(fn ($f) => $f[0], Themes::FONTS),
             'buttonStyles' => Themes::BUTTON_STYLES,
             'radii' => Themes::RADII,
+            'layouts' => Themes::LAYOUTS, 'gaps' => array_keys(Themes::GAPS), 'borders' => Themes::BORDERS, 'widths' => array_keys(Themes::WIDTHS),
+            'linkAnims' => Themes::LINK_ANIMS, 'bgAnims' => Themes::BG_ANIMS, 'entrances' => Themes::ENTRANCES,
             'social' => SocialIcons::all(),
             'urls' => [
                 'api' => path('api/v1'),
@@ -87,6 +109,8 @@ final class DashboardController extends Controller
                 'public' => url($p['slug']),
                 'base' => url('/'),
                 'media' => path('media/'),
+                'examples' => path('examples'),
+                'analytics' => path('dashboard/p/' . $p['id'] . '/analytics'),
             ],
             'canHideBranding' => $this->app->entitlements()->allows($u, 'remove_branding'),
             'csrf' => csrf_token(),

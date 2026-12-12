@@ -284,7 +284,11 @@ final class App
 
     private function appHosts(): array
     {
-        $hosts = [Services\Domains::appHost()];
+        $base = Services\Domains::appHost();
+        $hosts = [$base];
+        if ($base !== '' && !str_starts_with($base, 'www.') && !filter_var($base, FILTER_VALIDATE_IP) && $base !== 'localhost') {
+            $hosts[] = 'www.' . $base; // www.<app host> is never a customer domain
+        }
         foreach (explode(',', (string) Env::get('APP_ALIASES', '')) as $h) {
             if (trim($h) !== '') {
                 $hosts[] = strtolower(trim($h));

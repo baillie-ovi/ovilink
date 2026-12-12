@@ -50,6 +50,12 @@ final class SocialIcons
         return '<svg class="ovl-ico is-stroke" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' . $g[1] . '</svg>';
     }
 
+    /** Raw 24x24 path data for a brand icon ('' when unknown). */
+    public static function path(string $key): string
+    {
+        return self::brands()[$key]['path'] ?? '';
+    }
+
     public static function all(): array
     {
         $out = [];

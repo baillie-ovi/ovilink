@@ -20,7 +20,7 @@ final class Profiles
         'register', 'reset', 'robots.txt', 'sitemap.xml', 'settings', 'signup', 'static', 'support', 'verify', 'vcard', 's',
         'p', 'preview', 'report', 'track', 'health', 'well-known', 'favicon.ico', 'about', 'terms', 'privacy', 'legal',
         'ovi', 'ovilink', 'ovistack', 'root', 'www', 'mail', 'billing', 'account', 'security', 'status', 'plugins', 'internal',
-        'forgot', 'new', 'edit', 'null', 'undefined', 'index', 'home', 'blog',
+        'forgot', 'new', 'edit', 'null', 'undefined', 'index', 'home', 'blog', 'examples', 'manifest', 'offline', 'features', 'themes', 'templates', 'github',
     ];
 
     public function __construct(private Database $db, private BlockRegistry $blocks, private Settings $settings, private Hooks $hooks)
@@ -126,6 +126,43 @@ final class Profiles
         }
         $p = $this->find((int) $profile['id']);
         $this->hooks->dispatch('profile.updated', ['profile' => self::publicShape($p)], (int) $p['user_id']);
+        return $p;
+    }
+
+    /** Copy a profile (design + blocks) into a new, unpublished profile owned by the same user. */
+    public function duplicate(array $user, array $profile): array
+    {
+        $profile = $this->owned((int) $profile['id'], $user);
+        $base = preg_replace('/-copy(-\d+)?$/', '', $profile['slug']);
+        $slug = '';
+        for ($i = 1; $i < 100; $i++) {
+            $cand = substr($base . ($i === 1 ? '-copy' : '-copy-' . $i), 0, 64);
+            if ($this->slugAvailable($cand)) {
+                $slug = $cand;
+                break;
+            }
+        }
+        if ($slug === '') {
+            $slug = substr($base, 0, 50) . '-' . bin2hex(random_bytes(3));
+        }
+        $now = now();
+        $newId = 0;
+        $this->db->transaction(function () use ($profile, $slug, $now, &$newId) {
+            $newId = $this->db->insert('profiles', [
+                'user_id' => $profile['user_id'], 'slug' => $slug, 'title' => mb_substr($profile['title'] . ' (copy)', 0, 120), 'bio' => $profile['bio'],
+                'avatar' => $profile['avatar'], 'theme' => $profile['theme'], 'design' => $profile['design'],
+                'seo_title' => $profile['seo_title'], 'seo_description' => $profile['seo_description'], 'og_image' => $profile['og_image'],
+                'is_published' => 0, 'hide_branding' => $profile['hide_branding'], 'noindex' => 1, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            foreach ($this->db->all('SELECT * FROM blocks WHERE profile_id = ? ORDER BY position, id', [$profile['id']]) as $i => $b) {
+                $this->db->insert('blocks', [
+                    'profile_id' => $newId, 'type' => $b['type'], 'position' => $i, 'data' => $b['data'], 'is_enabled' => $b['is_enabled'],
+                    'is_featured' => $b['is_featured'], 'starts_at' => $b['starts_at'], 'ends_at' => $b['ends_at'], 'created_at' => $now, 'updated_at' => $now,
+                ]);
+            }
+        });
+        $p = $this->find($newId);
+        $this->hooks->dispatch('profile.created', ['profile' => self::publicShape($p)], (int) $user['id']);
         return $p;
     }
 

@@ -288,3 +288,164 @@ a.ovl-contact__row:hover{background:color-mix(in srgb,var(--text) 5%,transparent
 
 /* Preview frame niceties */
 .is-preview .ovl-page{padding-top:48px}
+
+/* =====================================================================
+   Layout engine, animated backgrounds, motion and interactive blocks
+   (added in 1.1). Everything below is driven by classes on <html> that
+   views/layouts/public.php derives from the design settings.
+   ===================================================================== */
+.ovl{font-size:calc(16px * var(--fs,100%) / 100%)}
+.ovl-page{max-width:var(--page-w,600px)}
+.lay-grid .ovl-page{max-width:max(var(--page-w,600px),640px)}
+.lay-bento .ovl-page{max-width:max(var(--page-w,600px),700px)}
+.ovl-blocks{gap:var(--gap,14px)}
+.bd-none .ovl-btn,.bd-none .ovl-card{border-width:0;box-shadow:none}
+.bd-thin .ovl-btn,.bd-thin .ovl-card{border-width:1px}
+.bd-thick .ovl-btn,.bd-thick .ovl-card{border-width:3px}
+
+/* ----- Grid & bento ----- */
+.lay-grid .ovl-blocks,.lay-bento .ovl-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense;align-content:start}
+.lay-bento .ovl-blocks{grid-auto-rows:minmax(84px,auto)}
+.lay-grid .ovl-block,.lay-bento .ovl-block{grid-column:span 4;min-width:0}
+.lay-grid .ovl-block--link,.lay-grid .ovl-block--image,.lay-bento .ovl-block--link,.lay-bento .ovl-block--image{grid-column:span 2}
+.lay-grid .ovl-block.sz-half,.lay-bento .ovl-block.sz-half{grid-column:span 2}
+.lay-grid .ovl-block.sz-wide,.lay-bento .ovl-block.sz-wide{grid-column:span 4}
+.lay-bento .ovl-block.sz-tall{grid-column:span 2;grid-row:span 2}
+.lay-bento .ovl-block.sz-big{grid-column:span 4;grid-row:span 2}
+.lay-grid .ovl-block.sz-tall,.lay-grid .ovl-block.sz-big{grid-column:span 4}
+.lay-grid .ovl-block>*,.lay-bento .ovl-block>*{height:100%}
+.lay-grid .ovl-block--link .ovl-btn,.lay-bento .ovl-block--link .ovl-btn{flex-direction:column;justify-content:center;gap:10px;text-align:center;padding:16px 12px;min-height:100%}
+.lay-grid .ovl-btn__text,.lay-bento .ovl-btn__text{align-items:center;text-align:center;padding:0!important}
+.lay-grid .ovl-btn__arrow,.lay-bento .ovl-btn__arrow{top:12px;right:12px}
+.lay-grid .ovl-btn__thumb,.lay-grid .ovl-btn__icon,.lay-bento .ovl-btn__icon{margin:0}
+.lay-grid .ovl-btn__thumb{width:56px;height:56px}
+.lay-bento .ovl-btn__icon{width:44px;height:44px}
+.lay-bento .ovl-btn__icon .ovl-ico{width:28px;height:28px}
+.lay-bento .ovl-block--link .ovl-btn{justify-content:flex-end;align-items:flex-start;min-height:120px}
+.lay-bento .ovl-block--link .ovl-btn__text{align-items:flex-start;text-align:left}
+.lay-bento .ovl-block--link .ovl-btn__icon{margin-bottom:auto}
+.lay-bento .ovl-block--link .ovl-btn:has(.ovl-btn__thumb){color:#fff;overflow:hidden;border-color:transparent}
+.lay-bento .ovl-btn__thumb{position:absolute;inset:0;width:auto;height:auto;border-radius:inherit;margin:0}
+.lay-bento .ovl-btn__thumb::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 30%,rgba(0,0,0,.72))}
+.lay-bento .ovl-btn__thumb+.ovl-btn__text{position:relative;z-index:1;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.lay-bento .ovl-btn:hover .ovl-btn__thumb img{transform:scale(1.06)}
+.ovl-btn__thumb img{transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.lay-bento .ovl-block--image img,.lay-grid .ovl-block--image img{height:100%;object-fit:cover}
+.lay-bento .ovl-block--image figure,.lay-grid .ovl-block--image figure{margin:0;height:100%}
+.lay-bento .ovl-block--image .ovl-card,.lay-bento .ovl-block--image figure{border-radius:min(var(--radius),24px);overflow:hidden}
+.lay-grid .ovl-product,.lay-bento .ovl-product{grid-template-columns:1fr}
+.lay-bento .ovl-product__media img{aspect-ratio:4/3}
+@media (max-width:420px){.lay-bento .ovl-block--link .ovl-btn{min-height:104px}.lay-bento .ovl-block--link .ovl-btn__title{font-size:15px}}
+
+/* ----- Entrance animations ----- */
+.in-fade:not(.no-motion):not(.is-preview) .ovl-block{animation-name:ovl-fade}
+.in-scale:not(.no-motion):not(.is-preview) .ovl-block{animation-name:ovl-pop}
+.in-slide:not(.no-motion):not(.is-preview) .ovl-block{animation-name:ovl-slide}
+.in-none .ovl-block,.in-none .ovl-head{animation:none!important}
+@keyframes ovl-fade{from{opacity:0}to{opacity:1}}
+@keyframes ovl-pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes ovl-slide{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+
+/* ----- Link animations (page-wide via .la-*, per-block via .an-*) ----- */
+.la-pulse .ovl-block--link:not(.an-none) .ovl-btn,.an-pulse .ovl-btn,.an-pulse .ovl-cta{animation:ovl-pulse 2.4s ease-in-out infinite}
+.la-wiggle .ovl-block--link:not(.an-none) .ovl-btn,.an-wiggle .ovl-btn,.an-wiggle .ovl-cta{animation:ovl-wiggle 4s ease-in-out infinite}
+.la-glow .ovl-block--link:not(.an-none) .ovl-btn,.an-glow .ovl-btn,.an-glow .ovl-cta{animation:ovl-glow 2.8s ease-in-out infinite}
+.la-float .ovl-block--link:not(.an-none) .ovl-btn,.an-float .ovl-btn,.an-float .ovl-cta{animation:ovl-float 4.5s ease-in-out infinite}
+.la-bounce .ovl-block--link:not(.an-none) .ovl-btn,.an-bounce .ovl-btn,.an-bounce .ovl-cta{animation:ovl-bounce 2.6s cubic-bezier(.28,.84,.42,1) infinite}
+.la-shine .ovl-block--link:not(.an-none) .ovl-btn::after,.an-shine .ovl-btn::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%) -150% 0/200% 100% no-repeat;animation:ovl-shine 3.2s ease-in-out infinite}
+.la-float .ovl-block--link:nth-child(even) .ovl-btn{animation-delay:-2s}
+@keyframes ovl-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+@keyframes ovl-wiggle{0%,86%,100%{transform:rotate(0)}89%{transform:rotate(-1.6deg)}92%{transform:rotate(1.6deg)}95%{transform:rotate(-1deg)}}
+@keyframes ovl-glow{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 0%,transparent)}50%{box-shadow:0 0 26px 2px color-mix(in srgb,var(--accent) 55%,transparent)}}
+@keyframes ovl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes ovl-bounce{0%,70%,100%{transform:translateY(0)}78%{transform:translateY(-7px)}86%{transform:translateY(0)}92%{transform:translateY(-3px)}}
+
+/* ----- Animated & video backgrounds ----- */
+.bga{overflow:hidden;background-image:none!important}
+.bga i{position:absolute;display:block}
+.bga--aurora i{width:70vmax;height:70vmax;border-radius:50%;filter:blur(70px);opacity:.55;mix-blend-mode:screen}
+.bga--aurora i:nth-child(1){background:var(--accent);left:-20vmax;top:-25vmax;animation:bga-a 18s ease-in-out infinite alternate}
+.bga--aurora i:nth-child(2){background:var(--bg2);right:-25vmax;top:10vmax;animation:bga-b 22s ease-in-out infinite alternate}
+.bga--aurora i:nth-child(3){background:color-mix(in srgb,var(--accent) 50%,var(--bg2));left:10vmax;bottom:-35vmax;animation:bga-c 26s ease-in-out infinite alternate}
+.mode-light .bga--aurora i{mix-blend-mode:multiply;opacity:.4}
+.bga--mesh{background-image:radial-gradient(at 20% 20%,var(--accent),transparent 50%),radial-gradient(at 80% 10%,var(--bg2),transparent 50%),radial-gradient(at 60% 90%,color-mix(in srgb,var(--accent) 40%,var(--bg2)),transparent 55%)!important;background-size:140% 140%;animation:bga-mesh 20s ease-in-out infinite alternate}
+.bga--gradient{background-image:linear-gradient(120deg,var(--bg),var(--accent),var(--bg2),var(--bg))!important;background-size:300% 300%;animation:bga-grad 16s ease infinite}
+.bga--waves i{left:-10%;right:-10%;height:55vh;border-radius:45% 55% 0 0/60% 60% 0 0;opacity:.35;background:var(--accent);bottom:-12vh;animation:bga-wave 14s ease-in-out infinite alternate}
+.bga--waves i:nth-child(2){background:var(--bg2);opacity:.3;bottom:-20vh;animation-duration:19s;animation-direction:alternate-reverse}
+.bga--waves i:nth-child(3){background:color-mix(in srgb,var(--accent) 50%,var(--bg2));opacity:.25;bottom:-28vh;animation-duration:25s}
+.bga--stars i{inset:0;background-repeat:repeat;opacity:.9}
+.bga--stars i:nth-child(1){background-image:radial-gradient(1.5px 1.5px at 20px 30px,var(--text),transparent),radial-gradient(1px 1px at 90px 120px,var(--text),transparent),radial-gradient(1.5px 1.5px at 160px 60px,var(--text),transparent);background-size:200px 200px;animation:bga-stars 90s linear infinite}
+.bga--stars i:nth-child(2){background-image:radial-gradient(1px 1px at 50px 80px,var(--accent),transparent),radial-gradient(2px 2px at 130px 20px,var(--text),transparent);background-size:260px 260px;animation:bga-stars 140s linear infinite reverse;opacity:.7}
+.bga--stars i:nth-child(3){background-image:radial-gradient(1px 1px at 10px 10px,var(--text),transparent),radial-gradient(1px 1px at 70px 150px,var(--accent),transparent);background-size:120px 170px;opacity:.5;animation:bga-twinkle 5s ease-in-out infinite alternate}
+.bga--grain i:nth-child(1){inset:-50%;opacity:.16;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:bga-grain 1.2s steps(6) infinite}
+.bga--grain{background-image:linear-gradient(160deg,var(--bg),color-mix(in srgb,var(--bg) 70%,var(--accent)))!important}
+.bga--dots i:nth-child(1){inset:-40px;background-image:radial-gradient(color-mix(in srgb,var(--accent) 60%,transparent) 1.6px,transparent 1.8px);background-size:28px 28px;animation:bga-dots 12s linear infinite}
+.bga--dots i:nth-child(2){inset:0;background:radial-gradient(60% 50% at 50% 0,color-mix(in srgb,var(--accent) 25%,transparent),transparent)}
+@keyframes bga-a{to{transform:translate(18vmax,14vmax) scale(1.15)}}
+@keyframes bga-b{to{transform:translate(-20vmax,12vmax) scale(.9)}}
+@keyframes bga-c{to{transform:translate(14vmax,-18vmax) scale(1.2)}}
+@keyframes bga-mesh{to{background-position:100% 100%;filter:hue-rotate(25deg)}}
+@keyframes bga-grad{50%{background-position:100% 50%}}
+@keyframes bga-wave{to{transform:translateX(6%) translateY(-4vh) scale(1.05,1.08)}}
+@keyframes bga-stars{to{background-position:400px 800px}}
+@keyframes bga-twinkle{to{opacity:.15}}
+@keyframes bga-grain{0%{transform:translate(0,0)}20%{transform:translate(-4%,3%)}40%{transform:translate(3%,-4%)}60%{transform:translate(-3%,-2%)}80%{transform:translate(4%,4%)}100%{transform:translate(0,0)}}
+@keyframes bga-dots{to{transform:translate(28px,28px)}}
+.ovl-bg__video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ovl-bg__shade{position:absolute;inset:0;background:rgba(0,0,0,var(--dim,.35))}
+.mode-light .ovl-bg__shade{background:rgba(255,255,255,var(--dim,.35))}
+
+/* ----- Carousel ----- */
+.ovl-carousel{position:relative}
+.ovl-carousel__title{font-family:var(--font-h);font-size:20px;margin:0 0 10px;text-align:left}
+.ovl-carousel__track{list-style:none;margin:0 -20px;padding:2px 20px 14px;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
+.ovl-carousel__track::-webkit-scrollbar{display:none}
+.ovl-slide{flex:0 0 min(78%,300px);scroll-snap-align:start}
+.is-wide .ovl-slide{flex-basis:92%}
+.ovl-slide__a{position:relative;display:flex;flex-direction:column;height:100%;text-decoration:none;color:var(--text);border-radius:min(var(--radius),24px);overflow:hidden;background:var(--surface);border:var(--bw,1px) solid var(--border);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+a.ovl-slide__a:hover{transform:translateY(-3px);box-shadow:0 16px 34px -18px rgba(0,0,0,.55)}
+.ovl-slide__img{display:block;aspect-ratio:4/5;background:color-mix(in srgb,var(--accent) 18%,var(--surface));overflow:hidden}
+.is-wide .ovl-slide__img{aspect-ratio:16/9}.is-card .ovl-slide__img{aspect-ratio:4/3}
+.ovl-slide__img img{width:100%;height:100%;object-fit:cover;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+a.ovl-slide__a:hover img{transform:scale(1.05)}
+.ovl-slide__text{display:flex;flex-direction:column;gap:2px;padding:12px 14px 14px;text-align:left}
+.ovl-slide__text strong{font-family:var(--font-h);font-size:16px;line-height:1.25}
+.ovl-slide__text small{color:var(--muted);font-size:13px}
+.is-cover .ovl-slide__img{position:absolute;inset:0;aspect-ratio:auto}
+.is-cover .ovl-slide__a{min-height:280px;color:#fff}
+.is-cover .ovl-slide__img::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.78))}
+.is-cover .ovl-slide__text{position:relative;margin-top:auto;z-index:1;text-shadow:0 1px 8px rgba(0,0,0,.4)}
+.is-cover .ovl-slide__text small{color:rgba(255,255,255,.85)}
+.ovl-carousel__nav{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:-2px}
+.ovl-carousel__dot{width:7px;height:7px;border-radius:99px;border:0;padding:0;background:color-mix(in srgb,var(--text) 28%,transparent);cursor:pointer;transition:width .25s,background-color .25s}
+.ovl-carousel__dot.is-on{width:22px;background:var(--accent)}
+.ovl-carousel__btn{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;display:grid;place-items:center;font:inherit;line-height:1}
+.lay-grid .ovl-block--carousel,.lay-bento .ovl-block--carousel{grid-column:span 4}
+.ovl-block--carousel .ovl-carousel__track{margin:0;padding:2px 0 14px}
+
+/* ----- Interactive product ----- */
+.ovl-product__media{overflow:hidden}
+.ovl-product__img{transition:transform .6s cubic-bezier(.2,.8,.2,1),opacity .35s}
+.ovl-product__media[data-gallery] .ovl-product__img:not(:first-of-type){position:absolute;inset:0;opacity:0;height:100%}
+.ovl-product__media[data-gallery] .ovl-product__img.is-on{opacity:1}
+.ovl-product__media[data-gallery] .ovl-product__img:first-of-type:not(.is-on){opacity:0}
+.ovl-product:hover .ovl-product__img.is-on{transform:scale(1.05)}
+.ovl-product__dots{position:absolute;left:0;right:0;bottom:8px;display:flex;gap:6px;justify-content:center;z-index:2}
+.ovl-product__dots button{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:rgba(255,255,255,.6);box-shadow:0 0 0 1px rgba(0,0,0,.25);cursor:pointer;transition:width .2s,background-color .2s}
+.ovl-product__dots button.is-on{width:20px;background:#fff}
+.ovl-stars{display:block;color:var(--accent);font-size:14px;letter-spacing:2px;margin-top:2px}
+.ovl-price s{font-weight:400;color:var(--muted);margin-left:6px;font-size:.88em}
+.ovl-product__more{margin-top:10px;font-size:14px}
+.ovl-product__more summary{cursor:pointer;color:var(--accent);font-weight:600;list-style:none;display:inline-flex;gap:6px;align-items:center}
+.ovl-product__more summary::-webkit-details-marker{display:none}
+.ovl-product__more summary::after{content:"+";font-weight:700;transition:transform .2s}
+.ovl-product__more[open] summary::after{transform:rotate(45deg)}
+.ovl-product__more ul{margin:8px 0 0;padding-left:18px;color:var(--muted)}
+.ovl-product__more li{margin:2px 0}
+.ovl-product__media{position:relative}
+
+@media (prefers-reduced-motion:reduce){
+  .ovl *,.ovl *::before,.ovl *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .ovl-bg__video{display:none}
+}
+.no-motion *,.no-motion *::before,.no-motion *::after{animation:none!important}

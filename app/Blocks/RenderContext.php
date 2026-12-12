@@ -9,6 +9,8 @@ namespace OviLink\Blocks;
 final class RenderContext
 {
     public array $notices = [];
+    /** True only for in-memory example profiles (see Services\Samples). */
+    public bool $sample = false;
 
     public function __construct(
         public readonly array $profile,
@@ -42,7 +44,7 @@ final class RenderContext
 
     public function image(?string $file, string $alt = '', string $class = '', string $loading = 'lazy'): string
     {
-        $src = media_url($file);
+        $src = ($this->sample && is_string($file) && str_starts_with($file, 'data:image/svg+xml;base64,')) ? $file : media_url($file);
         if (!$src) {
             return '';
         }

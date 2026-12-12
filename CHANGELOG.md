@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0-rc.1 — 2026-12-12
+
+### Fixed
+- **The root domain always shows the OviLink home page.** In "Just me" mode the first published profile used to take over `/`. Single-user mode now only closes sign-ups; profiles always live on their own path (`/your-name`) or on a verified custom domain. The installer now defaults to "Many people". Regression tests cover both modes, multiple accounts and custom domains.
+- Mobile builder: URL field no longer clips, controls no longer overlap, save status is always visible, spacing and low-contrast helper text tightened.
+
+### Added
+- Premium marketing home page with live theme previews, an interactive demo, privacy and open-source sections, and in-app self-hosting docs (`/docs/self-hosting`).
+- Builder: clear Draft/Live publish button, save-state indicator (unsaved / saving / saved at time / retry), leave-page warning, actions menu, mobile bottom navigation with a Preview tab.
+- Design panel: live theme thumbnails rendered with your own content; stack/grid/bento layouts; spacing, width, border and corner options; custom colours; 17 bundled fonts plus your own `.woff2`; font size; button styles; animated, image and video backgrounds; link animations and entrance effects.
+- Blocks: featured carousel; richer product cards (gallery, was-price, rating, details); per-block size (grid/bento) and animation.
+- 86 social/brand icons (45 new).
+- Template library and a 3-step new-profile wizard; profile duplication (dashboard, builder and API).
+- PWA: web app manifest, service worker (static assets only — pages and the dashboard are never cached), generated icons, install prompt.
+- Uploads: video (mp4/webm, 12 MB) and font (woff2, 1 MB) with content sniffing; media route supports HTTP Range requests.
+
+### Tests
+- New multi-account isolation tests (create/edit/unpublish/duplicate/delete never affect another user, the home page or custom domains), design validation, example renderer, PWA endpoints.
+
 ## 1.0.0-rc.1 — 2026-12-12
 
 First public release candidate.

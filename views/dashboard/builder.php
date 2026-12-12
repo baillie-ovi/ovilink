@@ -11,7 +11,7 @@ $title = 'Editing ' . $profile['title'];
         <a class="btn btn--ghost btn--icon" href="<?= e(path('dashboard')) ?>" aria-label="Back to profiles" title="All profiles"><?= icon('arrow-left') ?></a>
         <div class="bld__title grow">
             <strong data-title><?= e($profile['title']) ?></strong>
-            <small class="bld__save" data-save aria-live="polite">All changes saved</small>
+            <button type="button" class="bld__save" data-save aria-live="polite" title="Save status">Saved</button>
         </div>
         <span class="bld__url hide-sm"><?= icon('globe') ?><a href="<?= e(url($profile['slug'])) ?>" target="_blank" rel="noopener" data-public-url><?= e(preg_replace('#^https?://#', '', url($profile['slug']))) ?></a>
             <button type="button" class="btn btn--ghost btn--icon btn--sm" data-copy="<?= e(url($profile['slug'])) ?>" aria-label="Copy link"><?= icon('copy') ?></button></span>
@@ -19,10 +19,19 @@ $title = 'Editing ' . $profile['title'];
             <button type="button" data-device-set="phone" aria-pressed="true" aria-label="Phone preview"><?= icon('phone') ?></button>
             <button type="button" data-device-set="desktop" aria-pressed="false" aria-label="Desktop preview"><?= icon('monitor') ?></button>
         </div>
-        <button type="button" class="btn btn--icon hide-sm" data-open-qr aria-label="QR code" title="QR code"><?= icon('qr') ?></button>
-        <a class="btn btn--icon hide-sm" href="<?= e(path('dashboard/p/' . $profile['id'] . '/analytics')) ?>" aria-label="Analytics" title="Analytics"><?= icon('chart') ?></a>
-        <button type="button" class="btn btn--ghost btn--icon" data-ui-theme aria-label="Toggle light or dark mode"><?= icon('sun', 'i i-sun') ?><?= icon('moon', 'i i-moon') ?></button>
-        <a class="btn btn--primary" href="<?= e(url($profile['slug'])) ?>" target="_blank" rel="noopener"><?= icon('external') ?><span class="hide-sm">View page</span></a>
+        <button type="button" class="btn btn--publish" data-publish aria-live="polite"></button>
+        <details class="menu" data-menu>
+            <summary class="btn btn--icon" aria-label="More actions"><?= icon('more') ?></summary>
+            <div class="menu__list">
+                <a href="<?= e(url($profile['slug'])) ?>" target="_blank" rel="noopener" data-view-page><?= icon('external') ?>View live page</a>
+                <button type="button" data-copy="<?= e(url($profile['slug'])) ?>"><?= icon('copy') ?>Copy link</button>
+                <button type="button" data-open-qr><?= icon('qr') ?>QR code</button>
+                <a href="<?= e(path('dashboard/p/' . $profile['id'] . '/analytics')) ?>"><?= icon('chart') ?>Analytics</a>
+                <button type="button" data-duplicate><?= icon('layers') ?>Duplicate page</button>
+                <button type="button" data-ui-theme><?= icon('sun') ?>Light / dark editor</button>
+                <button type="button" data-pwa-install hidden><?= icon('phone') ?>Install as app</button>
+            </div>
+        </details>
     </header>
     <div class="bld__body">
         <section class="bld__panel" aria-label="Editor">
@@ -40,12 +49,12 @@ $title = 'Editing ' . $profile['title'];
             </div>
         </section>
     </div>
-    <div class="bld__mobilebar">
-        <div class="seg" role="group" aria-label="Switch view">
-            <button type="button" data-mobile-view="edit" aria-pressed="true"><?= icon('pencil') ?>Edit</button>
-            <button type="button" data-mobile-view="preview" aria-pressed="false"><?= icon('eye') ?>Preview</button>
-        </div>
-    </div>
+    <nav class="bld__bottom" aria-label="Editor sections">
+        <button type="button" data-nav-tab="blocks"><?= icon('layers') ?><span>Blocks</span></button>
+        <button type="button" data-nav-tab="design"><?= icon('palette') ?><span>Design</span></button>
+        <button type="button" data-nav-tab="page"><?= icon('settings') ?><span>Page</span></button>
+        <button type="button" data-nav-tab="preview"><?= icon('eye') ?><span>Preview</span></button>
+    </nav>
 </div>
 
 <dialog class="modal" id="add-dialog" aria-labelledby="add-title">

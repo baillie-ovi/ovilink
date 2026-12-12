@@ -21,6 +21,25 @@
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && shell) shell.classList.remove('nav-open'); });
 
+  // PWA: register the service worker and offer install.
+  var base = (document.documentElement.getAttribute('data-base') || '');
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register(base + '/sw.js').catch(function () {}); });
+  }
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); installEvt = e;
+    document.querySelectorAll('[data-pwa-install]').forEach(function (b) { b.hidden = false; });
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pwa-install]');
+    if (!b || !installEvt) return;
+    installEvt.prompt(); installEvt.userChoice.finally(function () { installEvt = null; b.hidden = true; });
+  });
+  window.addEventListener('appinstalled', function () { document.querySelectorAll('[data-pwa-install]').forEach(function (b) { b.hidden = true; }); });
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone;
+  if (ios) document.querySelectorAll('[data-pwa-ios]').forEach(function (b) { b.hidden = false; });
+
   // Toasts.
   window.ovlToast = function (msg, type) {
     var box = document.querySelector('.toasts');
@@ -174,4 +193,28 @@
     });
     el.addEventListener('pointerleave', function () { tip.style.opacity = 0; });
   });
+})();
+
+// New-profile wizard: live previews rendered by the real page renderer.
+(function () {
+  var f = document.querySelector('[data-newp]'); if (!f) return;
+  var ex = f.getAttribute('data-ex'), pv = f.querySelector('[data-pv]');
+  var tplRadios = f.querySelectorAll('input[name=template]'), themeRadios = f.querySelectorAll('input[name=theme]');
+  var urlPrev = f.querySelector('[data-url-preview]'), slug = f.querySelector('#slug');
+  function tpl() { return f.querySelector('input[name=template]:checked'); }
+  function theme() { var t = f.querySelector('input[name=theme]:checked'); return t ? t.value : 'ovi'; }
+  function q(mini) { var t = tpl(); return '?p=' + t.getAttribute('data-persona') + (t.getAttribute('data-design') ? '&' + t.getAttribute('data-design') : '') + (mini ? '&mini=1' : ''); }
+  function main() { pv.src = ex + '/' + theme() + q(false); }
+  function thumbs() {
+    f.querySelectorAll('iframe[data-thm]').forEach(function (fr) { fr.src = ex + '/' + fr.getAttribute('data-thm') + q(true); });
+  }
+  tplRadios.forEach(function (r) { r.addEventListener('change', function () {
+    var want = r.getAttribute('data-theme'); themeRadios.forEach(function (t) { t.checked = t.value === want; });
+    main(); thumbs();
+  }); });
+  themeRadios.forEach(function (r) { r.addEventListener('change', main); });
+  if (slug && urlPrev) slug.addEventListener('input', function () { urlPrev.textContent = urlPrev.textContent.replace(/[^\/]*$/, slug.value); });
+  main();
+  // Load theme thumbnails when the section scrolls into view.
+  if ('IntersectionObserver' in window) { var done = false; new IntersectionObserver(function (es, o) { if (!done && es.some(function (e) { return e.isIntersecting; })) { done = true; thumbs(); o.disconnect(); } }).observe(f.querySelector('.thm-grid')); } else { thumbs(); }
 })();

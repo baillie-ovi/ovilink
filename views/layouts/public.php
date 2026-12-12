@@ -3,6 +3,11 @@
 $classes = ['ovl', 't-' . $theme['key'], 'btn-' . $theme['button'], 'align-' . $theme['align'], 'avatar-' . $theme['avatar'], 'mode-' . $theme['mode']];
 if (!empty($theme['bg_cover'])) { $classes[] = 'has-bg-image'; }
 if (!$theme['animations']) { $classes[] = 'no-motion'; }
+$classes[] = 'lay-' . $theme['layout'];
+$classes[] = 'in-' . $theme['entrance'];
+$classes[] = 'la-' . $theme['link_anim'];
+if ($theme['border_mode'] !== 'theme') { $classes[] = 'bd-' . $theme['border_mode']; }
+if (!empty($theme['bg_anim'])) { $classes[] = 'has-anim-bg'; }
 if ($preview) { $classes[] = 'is-preview'; }
 ?><!doctype html>
 <html lang="en" class="<?= e(implode(' ', $classes)) ?>" data-base="<?= e(base_path()) ?>">
@@ -21,7 +26,7 @@ if ($preview) { $classes[] = 'is-preview'; }
 <meta name="twitter:card" content="<?= $meta['image'] ? 'summary_large_image' : 'summary' ?>">
 <meta name="twitter:title" content="<?= e($meta['title']) ?>">
 <?php if ($meta['description'] !== ''): ?><meta name="twitter:description" content="<?= e($meta['description']) ?>"><?php endif; ?>
-<link rel="icon" href="<?= e(media_url($profile['avatar']) ?? asset('img/favicon.svg')) ?>">
+<link rel="icon" href="<?= e(!empty($isSample) ? asset('img/favicon.svg') : (media_url($profile['avatar']) ?? asset('img/favicon.svg'))) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/public.css')) ?>">
 <?php foreach ($pluginStyles as $href): ?><link rel="stylesheet" href="<?= e($href) ?>"><?php endforeach; ?>
 <style nonce="<?= e($nonce) ?>"><?= $fontCss ?>:root{<?= \OviLink\Services\Themes::cssVars($theme) ?>}</style>

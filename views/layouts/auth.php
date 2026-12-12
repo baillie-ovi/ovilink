@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-base="<?= e(base_path()) ?>">
 <head><?php require OVILINK_ROOT . '/views/partials/head.php'; ?></head>
 <body class="ui ui--auth">
 <main id="main" class="auth">

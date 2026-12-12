@@ -65,6 +65,18 @@ final class ApiController extends Controller
         return Response::json(['data' => Profiles::publicShape($p)], 201);
     }
 
+    public function duplicateProfile(Request $req, string $id): Response
+    {
+        $u = $this->user();
+        $p = $this->ownedProfile($id);
+        $count = count($this->app->profiles()->forUser((int) $u['id']));
+        if (!$this->app->entitlements()->within($u, 'profiles', $count)) {
+            throw new HttpException(403, 'Your plan’s profile limit has been reached.');
+        }
+        $copy = $this->app->profiles()->duplicate($u, $p);
+        return Response::json(['data' => Profiles::publicShape($copy) + ['edit_url' => url('dashboard/p/' . $copy['id'])]], 201);
+    }
+
     public function updateProfile(Request $req, string $id): Response
     {
         $u = $this->user();
@@ -232,6 +244,27 @@ final class ApiController extends Controller
             throw new HttpException(422, '', ['file' => 'Choose an image to upload.']);
         }
         return Response::json(['data' => $this->app->uploads()->storeUploaded($file, (int) $u['id'], $mb === null ? null : $mb * 1024 * 1024)], 201);
+    }
+
+    public function uploadVideo(Request $req): Response
+    {
+        return $this->uploadKind($req, 'storeVideo', 'Choose a video to upload.');
+    }
+
+    public function uploadFont(Request $req): Response
+    {
+        return $this->uploadKind($req, 'storeFont', 'Choose a .woff2 font to upload.');
+    }
+
+    private function uploadKind(Request $req, string $method, string $missing): Response
+    {
+        $u = $this->user();
+        $mb = $this->app->entitlements()->limit($u, 'storage_mb');
+        $file = $req->files['file'] ?? null;
+        if (!is_array($file)) {
+            throw new HttpException(422, '', ['file' => $missing]);
+        }
+        return Response::json(['data' => $this->app->uploads()->$method($file, (int) $u['id'], $mb === null ? null : $mb * 1024 * 1024)], 201);
     }
 
     public function deleteUpload(Request $req, string $id): Response

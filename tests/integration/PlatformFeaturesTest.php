@@ -240,14 +240,16 @@ test('Backup and restore round trip', function () {
     @unlink($file);
 });
 
-test('Single-user mode serves the owner’s profile at /', function () {
+test('Single-user mode closes sign-ups but never replaces the home page', function () {
     $t = new TestApp();
     $a = $t->createUser('solo@example.com', 'admin');
     $t->profileFor($a, 'solo', ['title' => 'Solo Artist']);
-    T::contains('One link for everything', $t->request('GET', '/')->body);
+    T::contains('the open-source link-in-bio platform', $t->request('GET', '/')->body);
     $t->app->settings()->set('single_user', '1');
     $home = $t->request('GET', '/');
-    T::contains('Solo Artist', $home->body);
+    T::contains('the open-source link-in-bio platform', $home->body);
+    T::true(!str_contains($home->body, 'Solo Artist'), 'profile must not render at /');
+    T::contains('Solo Artist', $t->request('GET', '/solo')->body);
     T::status(403, $t->request('GET', '/register'));
 });
 

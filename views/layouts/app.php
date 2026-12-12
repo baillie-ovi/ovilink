@@ -5,7 +5,7 @@ $current = $app->req->path;
 $navProfile = $profile ?? null;
 $is = fn (string $p, bool $exact = false) => $exact ? $current === $p : str_starts_with($current, $p);
 ?><!doctype html>
-<html lang="en">
+<html lang="en" data-base="<?= e(base_path()) ?>">
 <head><?php require OVILINK_ROOT . '/views/partials/head.php'; ?></head>
 <body class="ui">
 <a class="skip" href="#main">Skip to content</a>

@@ -74,6 +74,55 @@
     });
   });
 
+
+  // Carousels: dots, arrows, optional autoplay (paused on hover/focus/touch and for reduced motion).
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll('.ovl-carousel').forEach(function (c) {
+    var track = c.querySelector('.ovl-carousel__track');
+    var slides = track ? track.querySelectorAll('.ovl-slide') : [];
+    if (!track || slides.length < 2) return;
+    var nav = document.createElement('div'); nav.className = 'ovl-carousel__nav';
+    var prev = document.createElement('button'); prev.type = 'button'; prev.className = 'ovl-carousel__btn'; prev.setAttribute('aria-label', 'Previous slide'); prev.textContent = '‹';
+    var next = document.createElement('button'); next.type = 'button'; next.className = 'ovl-carousel__btn'; next.setAttribute('aria-label', 'Next slide'); next.textContent = '›';
+    var dots = slides.length <= 8 ? Array.prototype.map.call(slides, function (sl, i) {
+      var d = document.createElement('button'); d.type = 'button'; d.className = 'ovl-carousel__dot'; d.setAttribute('aria-label', 'Go to slide ' + (i + 1));
+      d.addEventListener('click', function () { go(i); }); return d;
+    }) : [];
+    nav.appendChild(prev); dots.forEach(function (d) { nav.appendChild(d); }); nav.appendChild(next);
+    c.appendChild(nav);
+    function index() {
+      var x = track.scrollLeft, best = 0, bd = 1e9;
+      slides.forEach(function (sl, i) { var d = Math.abs(sl.offsetLeft - track.offsetLeft - x); if (d < bd) { bd = d; best = i; } });
+      return best;
+    }
+    function paint() { var i = index(); dots.forEach(function (d, n) { d.classList.toggle('is-on', n === i); }); prev.disabled = i === 0; next.disabled = i === slides.length - 1; }
+    function go(i) { i = Math.max(0, Math.min(slides.length - 1, i)); track.scrollTo({ left: slides[i].offsetLeft - track.offsetLeft, behavior: reduce ? 'auto' : 'smooth' }); }
+    prev.addEventListener('click', function () { go(index() - 1); });
+    next.addEventListener('click', function () { go(index() + 1); });
+    track.addEventListener('scroll', function () { window.requestAnimationFrame(paint); }, { passive: true });
+    track.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') { e.preventDefault(); go(index() + 1); } if (e.key === 'ArrowLeft') { e.preventDefault(); go(index() - 1); } });
+    paint();
+    if (c.getAttribute('data-autoplay') === '1' && !reduce) {
+      var paused = false;
+      ['mouseenter', 'focusin', 'touchstart'].forEach(function (ev) { c.addEventListener(ev, function () { paused = true; }, { passive: true }); });
+      ['mouseleave', 'focusout'].forEach(function (ev) { c.addEventListener(ev, function () { paused = false; }); });
+      setInterval(function () { if (paused || document.hidden) return; var i = index(); go(i >= slides.length - 1 ? 0 : i + 1); }, 4500);
+    }
+  });
+
+  // Product galleries.
+  document.querySelectorAll('[data-gallery]').forEach(function (g) {
+    var imgs = g.querySelectorAll('.ovl-product__img'), dots = g.querySelectorAll('.ovl-product__dots button');
+    function show(i) { imgs.forEach(function (im, n) { im.classList.toggle('is-on', n === i); }); dots.forEach(function (d, n) { d.classList.toggle('is-on', n === i); d.setAttribute('aria-pressed', String(n === i)); }); }
+    dots.forEach(function (d, i) { d.addEventListener('click', function () { show(i); }); });
+    var n = 0;
+    g.addEventListener('mousemove', function (e) { if (imgs.length < 2) return; var r = g.getBoundingClientRect(); var i = Math.min(imgs.length - 1, Math.floor((e.clientX - r.left) / r.width * imgs.length)); if (i !== n) { n = i; show(i); } });
+  });
+
+  // Don't burn battery on a hidden background video.
+  var bgv = document.querySelector('.ovl-bg__video');
+  if (bgv) document.addEventListener('visibilitychange', function () { if (document.hidden) bgv.pause(); else bgv.play().catch(function () {}); });
+
   // In the builder preview, links shouldn't navigate away.
   if (preview) {
     document.addEventListener('click', function (e) {

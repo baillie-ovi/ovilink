@@ -15,15 +15,16 @@ final class ProfileRenderer
     {
     }
 
-    public function render(array $profile, bool $preview = false, array $notices = [], ?string $canonical = null): Response
+    public function render(array $profile, bool $preview = false, array $notices = [], ?string $canonical = null, ?array $sampleBlocks = null): Response
     {
         $design = json_in($profile['design']);
         $theme = Themes::resolve($profile['theme'], $design);
         $csrf = $this->app->csrf();
         $ctx = new RenderContext($profile, $theme, $preview, fn (string $scope) => $csrf->formToken($scope));
         $ctx->notices = $notices;
+        $ctx->sample = $sampleBlocks !== null;
         $registry = $this->app->blocks();
-        $blocks = $preview && isset($this->app->req->query['all']) ? $this->app->profiles()->blocks((int) $profile['id']) : $this->app->profiles()->visibleBlocks((int) $profile['id']);
+        $blocks = $sampleBlocks ?? ($preview && isset($this->app->req->query['all']) ? $this->app->profiles()->blocks((int) $profile['id']) : $this->app->profiles()->visibleBlocks((int) $profile['id']));
         $html = [];
         $styles = [];
         $scripts = [];
@@ -42,6 +43,14 @@ final class ProfileRenderer
                 continue;
             }
             $classes = 'ovl-block ovl-block--' . $b['type'] . ($b['is_featured'] ? ' is-featured' : '');
+            $size = (string) ($b['data']['_size'] ?? '');
+            if (isset(\OviLink\Blocks\BlockType::SIZES[$size]) && $size !== '') {
+                $classes .= ' sz-' . $size;
+            }
+            $anim = (string) ($b['data']['_anim'] ?? '');
+            if (isset(\OviLink\Blocks\BlockType::ANIMS[$anim]) && $anim !== '') {
+                $classes .= ' an-' . $anim;
+            }
             $html[] = '<div class="' . e($classes) . '" id="block-' . (int) $b['id'] . '" data-type="' . e($b['type']) . '">' . $inner . '</div>';
             if ($type->stylesheet()) {
                 $styles[$b['type']] = path('plugins/' . basename(dirname($type->stylesheet())) . '/' . basename($type->stylesheet()));
@@ -53,8 +62,8 @@ final class ProfileRenderer
         $title = $profile['seo_title'] ?: $profile['title'];
         $desc = $profile['seo_description'] ?: mb_strimwidth(trim(preg_replace('/\s+/', ' ', (string) $profile['bio']) ?? ''), 0, 160, '…');
         $canonical ??= $this->app->mode === 'domain' ? 'https://' . $this->app->req->host() . '/' : url($profile['slug']);
-        $ogImage = $profile['og_image'] ?: $profile['avatar'];
-        $owner = $this->app->db()->one('SELECT name FROM users WHERE id = ?', [$profile['user_id']]);
+        $ogImage = $sampleBlocks !== null ? null : ($profile['og_image'] ?: $profile['avatar']);
+        $owner = $sampleBlocks !== null ? null : $this->app->db()->one('SELECT name FROM users WHERE id = ?', [$profile['user_id']]);
         $body = View::render('public/profile', [
             'profile' => $profile,
             'theme' => $theme,
@@ -68,16 +77,17 @@ final class ProfileRenderer
                 'noindex' => $preview || (bool) $profile['noindex'] || !$profile['is_published'],
                 'author' => $owner['name'] ?? null,
             ],
-            'fontCss' => Themes::fontFaces([$theme['heading'], $theme['body']]),
+            'fontCss' => Themes::fontFaces([$theme['heading'], $theme['body']], $theme['custom_font'] ?? null),
             'pluginStyles' => array_values($styles),
             'pluginScripts' => array_values($scripts),
-            'showBranding' => !$profile['hide_branding'] || !$this->app->entitlements()->allows($this->app->db()->one('SELECT * FROM users WHERE id = ?', [$profile['user_id']]) ?? [], 'remove_branding'),
+            'showBranding' => $sampleBlocks !== null ? false : (!$profile['hide_branding'] || !$this->app->entitlements()->allows($this->app->db()->one('SELECT * FROM users WHERE id = ?', [$profile['user_id']]) ?? [], 'remove_branding')),
+            'isSample' => $sampleBlocks !== null,
             'siteName' => $this->app->settings()->get('site_name'),
             'reportUrl' => $this->app->mode === 'domain' ? null : path('report/' . $profile['slug']),
         ], 'layouts/public');
         $res = new \OviLink\Core\Response($body);
         $n = $this->app->nonce;
-        $res->header('content-security-policy', "default-src 'self'; script-src 'self' 'nonce-$n'; style-src 'self' 'nonce-$n'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors " . ($preview ? "'self'" : "'none'"));
+        $res->header('content-security-policy', "default-src 'self'; script-src 'self' 'nonce-$n'; style-src 'self' 'nonce-$n'; style-src-attr 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors " . ($preview ? "'self'" : "'none'"));
         if ($preview) {
             $res->header('x-frame-options', 'SAMEORIGIN');
             $res->header('cache-control', 'no-store');

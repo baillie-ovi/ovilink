@@ -16,8 +16,8 @@
                 <div class="field"><label for="app_url">Public address</label><input class="input" id="app_url" name="app_url" value="<?= e($appUrl) ?>" required><span class="help">Where people will reach this site, e.g. https://links.example.com</span></div>
             </div>
             <fieldset style="border:0;padding:0;margin:0" class="stack-sm"><legend class="label" style="margin-bottom:6px">Who is it for?</legend>
-                <label class="check"><input type="radio" name="mode" value="single" checked><span><strong>Just me</strong> — a personal link page. The home page shows your profile and sign-ups are closed.</span></label>
-                <label class="check"><input type="radio" name="mode" value="multi"><span><strong>Many people</strong> — anyone can create an account (you can close sign-ups any time).</span></label>
+                <label class="check"><input type="radio" name="mode" value="single"><span><strong>Just me</strong> — a personal link page. Sign-ups are closed. Your profile lives at its own address; the home page stays the OviLink home page.</span></label>
+                <label class="check"><input type="radio" name="mode" value="multi" checked><span><strong>Many people</strong> — anyone can create an account (you can close sign-ups any time).</span></label>
             </fieldset>
         </div></section>
         <section class="card"><div class="card__head"><div><h2>Database</h2><p>SQLite needs no setup and suits most sites. Use PostgreSQL or MySQL/MariaDB for larger installs.</p></div></div><div class="card__body stack">

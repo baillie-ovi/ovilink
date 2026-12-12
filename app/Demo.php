@@ -10,34 +10,59 @@ namespace OviLink;
  */
 final class Demo
 {
-    public static function starter(App $app, array $user, array $profile, string $kind): void
+    /**
+     * Template library. Each template is a theme + design preset + starter blocks.
+     * 'persona' selects which in-memory sample is used for live previews.
+     */
+    public static function templates(): array
     {
-        $blocks = match ($kind) {
-            'creator' => [
-                ['social', ['items' => [['platform' => 'instagram', 'url' => 'https://instagram.com/'], ['platform' => 'youtube', 'url' => 'https://youtube.com/'], ['platform' => 'tiktok', 'url' => 'https://tiktok.com/']], 'style' => 'icons']],
-                ['link', ['title' => 'My latest video', 'url' => 'https://youtube.com/', 'subtitle' => 'New every Friday', 'icon' => 'youtube']],
-                ['link', ['title' => 'Shop my favourites', 'url' => 'https://example.com/', 'subtitle' => '', 'icon' => '']],
-                ['signup', ['heading' => 'Get the weekly letter', 'text' => 'Behind the scenes, once a week.', 'button' => 'Subscribe']],
-            ],
-            'business' => [
-                ['link', ['title' => 'Book an appointment', 'url' => 'https://example.com/book', 'subtitle' => 'Mon–Sat, 9am–6pm', 'icon' => 'calendly']],
-                ['link', ['title' => 'See our services', 'url' => 'https://example.com/', 'subtitle' => '', 'icon' => 'website']],
-                ['contact', ['name' => $profile['title'], 'role' => 'Get in touch', 'email' => 'hello@example.com', 'phone' => '', 'website' => 'https://example.com', 'location' => '', 'vcard' => true]],
-                ['social', ['items' => [['platform' => 'facebook', 'url' => 'https://facebook.com/'], ['platform' => 'instagram', 'url' => 'https://instagram.com/']], 'style' => 'icons']],
-            ],
-            'musician' => [
-                ['link', ['title' => 'Listen to the new record', 'url' => 'https://open.spotify.com/', 'subtitle' => 'Out now everywhere', 'icon' => 'spotify']],
-                ['link', ['title' => 'Tour dates', 'url' => 'https://example.com/tour', 'subtitle' => 'Tickets on sale now', 'icon' => '']],
-                ['link', ['title' => 'Merch', 'url' => 'https://example.com/merch', 'subtitle' => '', 'icon' => 'bandcamp']],
-                ['social', ['items' => [['platform' => 'spotify', 'url' => 'https://open.spotify.com/'], ['platform' => 'applemusic', 'url' => 'https://music.apple.com/'], ['platform' => 'instagram', 'url' => 'https://instagram.com/']], 'style' => 'icons']],
-            ],
-            default => [
-                ['link', ['title' => 'My first link', 'url' => 'https://example.com', 'subtitle' => 'Edit me in the builder', 'icon' => '']],
-            ],
-        };
-        foreach ($blocks as [$type, $data]) {
-            $app->profiles()->addBlock($user, $profile, $type, ['data' => $data], $app->entitlements());
+        $social = fn (array $p) => ['social', ['items' => array_map(fn ($x) => ['platform' => $x, 'url' => 'https://example.com/'], $p), 'style' => 'icons']];
+        return [
+            'blank' => ['label' => 'Blank', 'blurb' => 'One link to start. Build the rest your way.', 'persona' => 'maya', 'theme' => 'linen', 'design' => [],
+                'blocks' => [['link', ['title' => 'My first link', 'url' => 'https://example.com', 'subtitle' => 'Edit me in the builder', 'icon' => '']]]],
+            'creator' => ['label' => 'Creator', 'blurb' => 'Videos, shop and a weekly letter.', 'persona' => 'maya', 'theme' => 'ovi', 'design' => ['link_anim' => 'shine'],
+                'blocks' => [$social(['instagram', 'youtube', 'tiktok']),
+                    ['link', ['title' => 'My latest video', 'url' => 'https://youtube.com/', 'subtitle' => 'New every Friday', 'icon' => 'youtube']],
+                    ['link', ['title' => 'Shop my favourites', 'url' => 'https://example.com/', 'subtitle' => '', 'icon' => '']],
+                    ['signup', ['heading' => 'Get the weekly letter', 'text' => 'Behind the scenes, once a week.', 'button' => 'Subscribe']]]],
+            'bento' => ['label' => 'Bento portfolio', 'blurb' => 'A tiled grid of your best work.', 'persona' => 'maya', 'theme' => 'paper', 'design' => ['layout' => 'bento', 'gap' => 'tight'],
+                'blocks' => [$social(['instagram', 'dribbble', 'github']),
+                    ['link', ['title' => 'Portfolio', 'url' => 'https://example.com/', 'subtitle' => 'Selected work', 'icon' => 'website', '_size' => 'big']],
+                    ['link', ['title' => 'Journal', 'url' => 'https://example.com/', 'subtitle' => 'Notes & essays', 'icon' => 'substack']],
+                    ['link', ['title' => 'Book a call', 'url' => 'https://example.com/', 'subtitle' => '30 minutes', 'icon' => 'calendly']],
+                    ['link', ['title' => 'Prints', 'url' => 'https://example.com/', 'subtitle' => 'Small batch', 'icon' => 'etsy', '_size' => 'wide']]]],
+            'shop' => ['label' => 'Small shop', 'blurb' => 'Product cards, delivery info and contact.', 'persona' => 'cafe', 'theme' => 'clay', 'design' => ['layout' => 'stack'],
+                'blocks' => [$social(['instagram', 'tiktok']),
+                    ['product', ['title' => 'Signature product', 'price' => '£24.00', 'was_price' => '', 'badge' => 'New', 'rating' => '5', 'description' => 'Describe what makes it special.', 'details' => "Made to order\nFree delivery over £30", 'url' => 'https://example.com/', 'button' => 'Buy now'], true],
+                    ['link', ['title' => 'Order for collection', 'url' => 'https://example.com/', 'subtitle' => 'Skip the queue', 'icon' => 'website']],
+                    ['contact', ['name' => '', 'role' => 'Get in touch', 'email' => 'hello@example.com', 'phone' => '', 'website' => 'https://example.com', 'location' => '', 'vcard' => true]]]],
+            'musician' => ['label' => 'Musician', 'blurb' => 'Releases carousel, tour dates and a mailing list.', 'persona' => 'band', 'theme' => 'dusk', 'design' => ['bg_type' => 'animated', 'bg_anim' => 'aurora'],
+                'blocks' => [$social(['spotify', 'applemusic', 'instagram']),
+                    ['carousel', ['title' => 'Latest', 'style' => 'cover', 'autoplay' => false, 'items' => [['image' => '', 'title' => 'New single', 'subtitle' => 'Out now everywhere', 'url' => 'https://open.spotify.com/'], ['image' => '', 'title' => 'Live session', 'subtitle' => 'Watch the video', 'url' => 'https://youtube.com/']]]],
+                    ['link', ['title' => 'Tour dates', 'url' => 'https://example.com/tour', 'subtitle' => 'Tickets on sale now', 'icon' => '']],
+                    ['link', ['title' => 'Merch', 'url' => 'https://example.com/merch', 'subtitle' => '', 'icon' => 'bandcamp']]]],
+            'business' => ['label' => 'Local business', 'blurb' => 'Bookings, services and a contact card.', 'persona' => 'cafe', 'theme' => 'grove', 'design' => [],
+                'blocks' => [['link', ['title' => 'Book an appointment', 'url' => 'https://example.com/book', 'subtitle' => 'Mon–Sat, 9am–6pm', 'icon' => 'calendly']],
+                    ['link', ['title' => 'See our services', 'url' => 'https://example.com/', 'subtitle' => '', 'icon' => 'website']],
+                    ['contact', ['name' => '', 'role' => 'Get in touch', 'email' => 'hello@example.com', 'phone' => '', 'website' => 'https://example.com', 'location' => '', 'vcard' => true]],
+                    $social(['facebook', 'instagram'])]],
+        ];
+    }
+
+    /** Apply a template's design preset and blocks to a freshly created profile. */
+    public static function starter(App $app, array $user, array $profile, string $kind): array
+    {
+        $tpl = self::templates()[$kind] ?? self::templates()['blank'];
+        $design = \OviLink\Services\Themes::cleanDesign(['bg_type' => 'theme'] + $tpl['design'], fn () => false);
+        $profile = $app->profiles()->update($profile, ['theme' => $tpl['theme'], 'design' => $design]);
+        foreach ($tpl['blocks'] as $b) {
+            [$type, $data] = $b;
+            if ($type === 'contact' && ($data['name'] ?? '') === '') {
+                $data['name'] = $profile['title'];
+            }
+            $app->profiles()->addBlock($user, $profile, $type, ['data' => $data, 'is_featured' => $b[2] ?? false], $app->entitlements());
         }
+        return $profile;
     }
 
     /** Demo images are drawn with GD so the repository ships no third-party photos. */

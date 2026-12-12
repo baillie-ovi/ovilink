@@ -40,9 +40,29 @@
   var uid = 0; function nextId(p) { uid += 1; return (p || 'f') + uid; }
   function debounce(fn, ms) { var t; return function () { var a = arguments, self = this; clearTimeout(t); t = setTimeout(function () { fn.apply(self, a); }, ms); }; }
 
+  // Save state machine: ok -> dirty (typing) -> saving -> ok | error. Clicking an error retries.
+  var saveState = 'ok', lastSavedAt = null, retryFn = null, pendingCount = 0;
+  function clock(d) { return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); }
   function setSave(state, msg) {
-    saveEl.className = 'bld__save' + (state === 'saving' ? ' is-saving' : state === 'error' ? ' is-error' : '');
-    saveEl.textContent = msg || (state === 'saving' ? 'Saving…' : state === 'error' ? 'Not saved' : 'All changes saved');
+    saveState = state;
+    if (state === 'ok') lastSavedAt = new Date();
+    saveEl.className = 'bld__save' + (state === 'saving' ? ' is-saving' : state === 'error' ? ' is-error' : state === 'dirty' ? ' is-dirty' : '');
+    var live = S.profile && S.profile.is_published;
+    saveEl.textContent = msg || (state === 'dirty' ? 'Unsaved changes…' : state === 'saving' ? 'Saving…' : state === 'error' ? 'Couldn’t save — tap to retry'
+      : (lastSavedAt ? 'Saved ' + clock(lastSavedAt) : 'Saved') + (live ? ' · live' : ' · draft'));
+    saveEl.title = state === 'error' ? 'Retry saving' : (live ? 'Changes save automatically and go live immediately' : 'Changes save automatically. Publish to make the page public');
+  }
+  saveEl.addEventListener('click', function () { if (saveState === 'error' && retryFn) retryFn(); });
+  window.addEventListener('beforeunload', function (e) { if (saveState === 'dirty' || saveState === 'saving' || saveState === 'error') { e.preventDefault(); e.returnValue = ''; } });
+  // Like debounce, but flags the page as "unsaved" immediately.
+  function debounceSave(fn, ms) { var d = debounce(fn, ms); return function () { setSave('dirty'); return d.apply(this, arguments); }; }
+  function paintPublish() {
+    var b = root.querySelector('[data-publish]'); if (!b) return;
+    var live = !!S.profile.is_published;
+    b.className = 'btn btn--publish ' + (live ? 'is-live' : 'is-draft');
+    b.textContent = live ? 'Live' : 'Publish';
+    b.title = live ? 'Your page is public. Click to unpublish.' : 'Your page is a draft. Click to make it public.';
+    b.setAttribute('aria-label', live ? 'Page is live. Unpublish' : 'Publish page');
   }
 
   function api(method, path, body, isForm) {
@@ -100,6 +120,8 @@
 
   function render() {
     root.querySelectorAll('[data-tab-btn]').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-tab-btn') === view.tab)); });
+    var previewing = root.classList.contains('show-preview');
+    root.querySelectorAll('[data-nav-tab]').forEach(function (b) { var t = b.getAttribute('data-nav-tab'); b.setAttribute('aria-current', String(previewing ? t === 'preview' : t === view.tab)); });
     panel.innerHTML = '';
     if (view.tab === 'design') panel.appendChild(renderDesign());
     else if (view.tab === 'page') panel.appendChild(renderPage());
@@ -286,10 +308,10 @@
     ]);
   }
 
-  function upload(fileObj) {
+  function upload(fileObj, kind) {
     var fd = new FormData(); fd.append('file', fileObj);
     setSave('saving', 'Uploading…');
-    return api('POST', '/uploads', fd, true).then(function (r) { setSave('ok'); return r.data.filename; })
+    return api('POST', kind === 'video' ? '/uploads/video' : kind === 'font' ? '/uploads/font' : '/uploads', fd, true).then(function (r) { setSave('ok'); return r.data.filename; })
       .catch(function (e) { setSave('error'); window.ovlToast((e.fields && e.fields.file) || e.message, 'error'); throw e; });
   }
 
@@ -309,7 +331,7 @@
     api('GET', '/uploads').then(function (r) {
       grid.innerHTML = '';
       if (!r.data.length) grid.appendChild(h('p', { class: 'help', text: 'No images yet.' }));
-      r.data.forEach(function (u) {
+      r.data.filter(function (u) { return /^image\//.test(u.mime || 'image/'); }).forEach(function (u) {
         grid.appendChild(h('button', { type: 'button', 'aria-label': 'Use image', onclick: function () { mediaDlg.close(); cb(u.filename); } }, [h('img', { src: u.url, alt: '', loading: 'lazy' })]));
       });
     });
@@ -356,12 +378,12 @@
     var wrap = h('div', { class: 'inspector' });
     var data = JSON.parse(JSON.stringify(b.data || {}));
     var meta = { is_enabled: b.is_enabled, is_featured: b.is_featured, starts_at: b.starts_at, ends_at: b.ends_at };
-    var save = debounce(function () {
+    var save = (isDraft ? debounce : debounceSave)(function () {
       if (isDraft) return;
       setSave('saving');
       api('PATCH', '/blocks/' + b.id, Object.assign({ data: data }, meta)).then(function (r) {
         Object.assign(b, r.data); errors = {}; showErrors(); setSave('ok'); refreshPreview(b.id);
-      }).catch(function (e) { setSave('error'); errors = e.fields || {}; showErrors(e.message); });
+      }).catch(function (e) { setSave('error'); retryFn = save; errors = e.fields || {}; showErrors(e.message); });
     }, 650);
     var errBox = h('div', { role: 'alert' });
     function showErrors(msg) {
@@ -381,6 +403,18 @@
     }
     drawFields();
     wrap.appendChild(fieldsBox);
+
+    // Appearance: tile size (grid / bento layouts) and a per-block animation
+    var look = h('div', { class: 'stack-sm' }, [h('div', { class: 'section-title', text: 'Appearance' })]);
+    [['_size', 'Size in grid & bento layouts', t.sizes], ['_anim', 'Animation', t.anims]].forEach(function (d) {
+      if (!d[2]) return;
+      var id = nextId('ap'), sel = h('select', { id: id, class: 'select' });
+      Object.keys(d[2]).forEach(function (k) { var o = h('option', { value: k, text: d[2][k] }); if ((data[d[0]] || '') === k) o.selected = true; sel.appendChild(o); });
+      sel.addEventListener('change', function () { if (sel.value) data[d[0]] = sel.value; else delete data[d[0]]; save(); });
+      look.appendChild(h('div', { class: 'field' }, [h('label', { for: id, text: d[1] }), sel]));
+    });
+    look.appendChild(h('span', { class: 'help', text: 'Size only applies when the Layout (Design tab) is Grid or Bento.' }));
+    wrap.appendChild(look);
 
     // Visibility & scheduling
     var vis = h('div', { class: 'stack-sm' }, [h('div', { class: 'section-title', text: 'Visibility' })]);
@@ -438,8 +472,9 @@
   // ---------------------------------------------------------------- profile inspector
   function saveProfile(changes, quiet) {
     setSave('saving');
+    retryFn = function () { saveProfile(changes, true).catch(function () {}); };
     return api('PATCH', '/profiles/' + S.profile.id, changes).then(function (r) {
-      S.profile = r.data; setSave('ok'); refreshPreview();
+      S.profile = r.data; setSave('ok'); paintPublish(); refreshPreview();
       var pub = root.querySelector('[data-public-url]');
       if (pub) { pub.href = r.data.url; pub.textContent = r.data.url.replace(/^https?:\/\//, ''); }
       var title = root.querySelector('[data-title]'); if (title) title.textContent = r.data.title;
@@ -453,7 +488,7 @@
     var wrap = h('div', { class: 'inspector' });
     wrap.appendChild(h('div', { class: 'inspector__head' }, [h('button', { type: 'button', class: 'btn btn--ghost btn--icon btn--sm', 'aria-label': 'Back', onclick: function () { view.selected = null; render(); } }, [ico('arrow-left')]), h('h2', { text: 'Profile' })]));
     var d = { title: p.title, bio: p.bio };
-    var save = debounce(function () { saveProfile(d).catch(function () {}); }, 650);
+    var save = debounceSave(function () { saveProfile(d).catch(function () {}); }, 650);
     wrap.appendChild(imageField({ label: 'Profile photo' }, p.avatar_file, function (v) { saveProfile({ avatar: v || null }); }, null, true));
     wrap.appendChild(fieldEl({ type: 'text', label: 'Name', max: 120 }, p.title, function (v) { d.title = v; if (v.trim()) save(); }, {}, 'title'));
     wrap.appendChild(fieldEl({ type: 'textarea', label: 'Bio', max: 500, help: 'A sentence or two about you. Shown under your name.' }, p.bio, function (v) { d.bio = v; save(); }, {}, 'bio'));
@@ -463,73 +498,36 @@
   // ---------------------------------------------------------------- design
   function renderDesign() {
     var p = S.profile, design = Object.assign({ bg_type: 'theme' }, p.design || {});
-    var wrap = h('div', { class: 'stack' });
-    var saveDesign = debounce(function () { saveProfile({ design: design }).catch(function () {}); }, 400);
-    wrap.appendChild(h('div', {}, [h('h2', { text: 'Theme' }), h('p', { class: 'help', text: 'Each theme has its own type, buttons and personality. Customise below.' })]));
-    var grid = h('div', { class: 'themes', role: 'radiogroup', 'aria-label': 'Theme' });
-    S.themes.forEach(function (t) {
-      var on = p.theme === t.key;
-      var art = h('span', { class: 'theme-card__art' });
-      art.style.background = t.bg; if (t.bg_image && t.bg_image !== 'none') art.style.backgroundImage = t.bg_image;
-      var dot = h('span', { class: 'theme-card__dot' }); dot.style.background = t.accent;
-      art.appendChild(dot);
-      [1, 2, 3].forEach(function (n) {
-        var bar = h('span', { class: 'theme-card__bar' });
-        bar.style.background = (t.button === 'outline' || t.button === 'rule' || t.button === 'underline') ? 'transparent' : (n === 1 ? t.accent : t.btn_bg);
-        bar.style.border = '1.5px solid ' + (t.button === 'rule' || t.button === 'underline' ? 'transparent' : t.border);
-        if (t.button === 'rule' || t.button === 'underline') bar.style.borderBottom = '1.5px solid ' + t.text;
-        bar.style.borderRadius = t.radius === '999px' ? '999px' : t.radius === '0px' ? '0' : '5px';
-        if (t.button === 'hard') bar.style.boxShadow = '2px 2px 0 ' + t.border;
-        art.appendChild(bar);
+    var wrap = h('div', { class: 'stack-0' });
+    var saveDesign = debounceSave(function () { saveProfile({ design: design }).catch(function () {}); }, 350);
+    function sec(title, kids, help) {
+      var el = h('section', { class: 'dsec' }, [h('h3', { text: title })]);
+      if (help) el.appendChild(h('p', { class: 'help', text: help }));
+      kids.forEach(function (k) { if (k) el.appendChild(k); });
+      wrap.appendChild(el); return el;
+    }
+    function setKey(key, val, def) { if (val === def || val === '' || val == null) delete design[key]; else design[key] = val; saveDesign(); }
+    function choiceRow(label, key, opts, def, artClass) {
+      var box = h('div', { class: 'choice', role: 'group', 'aria-label': label });
+      opts.forEach(function (o) {
+        var cur = design[key] || def;
+        var b = h('button', { type: 'button', 'aria-pressed': String(cur === o[0]), onclick: function () {
+          setKey(key, o[0], def);
+          box.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        } }, [artClass ? h('span', { class: 'choice__art ca-' + o[0], 'aria-hidden': 'true' }, [h('i'), h('i'), h('i'), h('i')]) : null, o[1]]);
+        box.appendChild(b);
       });
-      var btn = h('button', { type: 'button', class: 'theme-card' + (on ? ' is-on' : ''), role: 'radio', 'aria-checked': String(on), onclick: function () {
-        saveProfile({ theme: t.key }).then(function () { render(); });
-      } }, [art, h('span', { class: 'theme-card__meta' }, [h('strong', { text: t.name }), h('span', { text: t.tagline })]), h('span', { class: 'theme-card__check' }, [ico('check')])]);
-      btn.querySelector('.theme-card__meta strong').style.fontFamily = '"' + t.heading + '", var(--font)';
-      grid.appendChild(btn);
-    });
-    wrap.appendChild(grid);
-
-    wrap.appendChild(h('hr'));
-    wrap.appendChild(h('h2', { text: 'Customise' }));
-
-    // Background
-    var bgBox = h('div', { class: 'stack-sm' });
-    function drawBg() {
-      bgBox.innerHTML = '';
-      bgBox.appendChild(h('span', { class: 'label', text: 'Background' }));
-      var seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Background type' });
-      [['theme', 'Theme'], ['solid', 'Colour'], ['gradient', 'Gradient'], ['image', 'Image']].forEach(function (o) {
-        seg.appendChild(h('button', { type: 'button', 'aria-pressed': String(design.bg_type === o[0]), onclick: function () {
-          design.bg_type = o[0];
-          if ((o[0] === 'solid' || o[0] === 'gradient') && !design.bg) design.bg = '#1E1B4B';
-          if (o[0] === 'gradient' && !design.bg2) design.bg2 = '#0F766E';
-          drawBg(); if (o[0] !== 'image' || design.bg_image) saveDesign();
-        } }, [o[1]]));
-      });
-      bgBox.appendChild(seg);
-      if (design.bg_type === 'solid' || design.bg_type === 'gradient') {
-        var row = h('div', { class: 'grid-2', style: 'gap:10px' }, [colorField('Colour', 'bg')]);
-        if (design.bg_type === 'gradient') {
-          row.appendChild(colorField('Second colour', 'bg2'));
-          var ang = h('input', { type: 'range', min: 0, max: 360, step: 5, value: design.bg_angle || 160, 'aria-label': 'Gradient angle' });
-          ang.addEventListener('input', function () { design.bg_angle = Number(ang.value); saveDesign(); });
-          bgBox.appendChild(row);
-          bgBox.appendChild(h('label', { class: 'field' }, [h('span', { class: 'label', text: 'Angle' }), ang]));
-          return;
-        }
-        bgBox.appendChild(row);
-      }
-      if (design.bg_type === 'image') {
-        bgBox.appendChild(imageField({ label: 'Background image' }, design.bg_image, function (v) { design.bg_image = v; if (!v) design.bg_type = 'theme'; saveDesign(); drawBg(); }));
-        var dim = h('input', { type: 'range', min: 0, max: 80, value: design.bg_dim == null ? 35 : design.bg_dim, 'aria-label': 'Darken image' });
-        dim.addEventListener('input', function () { design.bg_dim = Number(dim.value); saveDesign(); });
-        bgBox.appendChild(h('label', { class: 'field' }, [h('span', { class: 'label', text: 'Soften image for readability' }), dim]));
-      }
+      return box;
+    }
+    function selectFrom(label, key, options, defKey, defLabel) {
+      var id = nextId('s'), sel = h('select', { id: id, class: 'select' });
+      sel.appendChild(h('option', { value: '', text: 'Theme default' + (defLabel ? ' (' + defLabel + ')' : '') }));
+      Object.keys(options).forEach(function (k) { var o = h('option', { value: k, text: options[k] }); if (design[key] === k) o.selected = true; sel.appendChild(o); });
+      sel.addEventListener('change', function () { setKey(key, sel.value, ''); });
+      return h('div', { class: 'field' }, [h('label', { for: id, text: label }), sel]);
     }
     function colorField(label, key, fallback) {
-      var id = nextId('c');
-      var val = design[key] || fallback || '#000000';
+      var id = nextId('c'), val = design[key] || fallback || '#000000';
       var picker = h('input', { type: 'color', value: val, 'aria-label': label + ' picker' });
       var text = h('input', { type: 'text', class: 'input', id: id, value: design[key] || '', placeholder: fallback ? 'Theme' : '', maxlength: 7 });
       picker.addEventListener('input', function () { design[key] = picker.value.toUpperCase(); text.value = design[key]; saveDesign(); });
@@ -541,48 +539,143 @@
       });
       return h('div', { class: 'field' }, [h('label', { for: id, text: label }), h('div', { class: 'color-input' }, [picker, text])]);
     }
-    drawBg();
-    wrap.appendChild(bgBox);
-
-    var theme = S.themes.find(function (t) { return t.key === p.theme; }) || S.themes[0];
-    wrap.appendChild(h('div', { class: 'grid-2', style: 'gap:10px' }, [
-      colorField('Text', 'text', theme.text), colorField('Accent', 'accent', theme.accent),
-      colorField('Button', 'btn_bg', theme.btn_bg), colorField('Button text', 'btn_text', theme.btn_text)
-    ]));
-    wrap.appendChild(h('p', { class: 'help', text: 'Leave a colour empty to use the theme’s. Check contrast so everyone can read your page.' }));
-
-    function selectFrom(label, key, options, def) {
-      var id = nextId('s');
-      var sel = h('select', { id: id, class: 'select' });
-      sel.appendChild(h('option', { value: '', text: 'Theme default' + (def ? ' (' + def + ')' : '') }));
-      Object.keys(options).forEach(function (k) { var o = h('option', { value: k, text: options[k] }); if (design[key] === k) o.selected = true; sel.appendChild(o); });
-      sel.addEventListener('change', function () { if (sel.value) design[key] = sel.value; else delete design[key]; saveDesign(); });
-      return h('div', { class: 'field' }, [h('label', { for: id, text: label }), sel]);
+    function rangeField(label, key, min, max, step, def, unit) {
+      var id = nextId('r'), val = design[key] == null ? def : design[key];
+      var out = h('output', { for: id, text: val + (unit || '') });
+      var inp = h('input', { type: 'range', id: id, min: min, max: max, step: step, value: val });
+      inp.addEventListener('input', function () { out.textContent = inp.value + (unit || ''); design[key] = Number(inp.value); saveDesign(); });
+      return h('div', { class: 'field' }, [h('label', { for: id, text: label }), h('div', { class: 'range' }, [inp, out])]);
     }
-    var fonts = {}; Object.keys(S.fonts).forEach(function (k) { fonts[k] = S.fonts[k]; });
-    wrap.appendChild(h('div', { class: 'grid-2', style: 'gap:10px' }, [selectFrom('Heading font', 'font_heading', fonts, theme.heading), selectFrom('Body font', 'font_body', fonts, theme.body)]));
-    wrap.appendChild(selectFrom('Button style', 'button', S.buttonStyles, S.buttonStyles[theme.button]));
+    function fileButton(label, accept, kind, onDone, current) {
+      var file = h('input', { type: 'file', accept: accept, class: 'sr-only', 'aria-label': label });
+      file.addEventListener('change', function () {
+        if (!file.files[0]) return;
+        upload(file.files[0], kind).then(function (fn) { onDone(fn); }).catch(function () {});
+        file.value = '';
+      });
+      return h('div', { class: 'file-row' }, [h('button', { type: 'button', class: 'btn btn--sm', onclick: function () { file.click(); } }, [ico('upload'), current ? 'Replace' : label]), file,
+        current ? h('button', { type: 'button', class: 'btn btn--ghost btn--sm', onclick: function () { onDone(''); } }, ['Remove']) : null,
+        current ? h('span', { class: 'pill pill--ok', text: 'Uploaded' }) : null]);
+    }
 
-    function segFor(label, key, opts) {
-      var seg = h('div', { class: 'seg', role: 'group', 'aria-label': label });
-      opts.forEach(function (o) {
-        seg.appendChild(h('button', { type: 'button', 'aria-pressed': String((design[key] || opts[0][0]) === o[0]), onclick: function () {
-          if (o[0] === '' || o[0] === 'theme') delete design[key]; else design[key] = o[0];
-          seg.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === this)); }, this);
-          saveDesign();
+    // ---- Theme gallery with live previews of the user's own page
+    var themeBox = h('div', { class: 'thm-mini', role: 'radiogroup', 'aria-label': 'Theme' });
+    function scaleThumbs() { themeBox.querySelectorAll('.thm__frame').forEach(function (f) { var w = f.clientWidth || 150; f.firstChild.style.transform = 'scale(' + (w / 390) + ')'; }); }
+    S.themes.forEach(function (t) {
+      var on = p.theme === t.key;
+      var fr = h('iframe', { tabindex: '-1', 'aria-hidden': 'true', title: '', loading: 'lazy', 'data-src': S.urls.preview + '?theme=' + t.key + '&t=' + (design._v || 0) });
+      var btn = h('button', { type: 'button', class: 'theme-card' + (on ? ' is-on' : ''), role: 'radio', 'aria-checked': String(on), onclick: function () {
+        saveProfile({ theme: t.key }).then(function () { S.profile.theme = t.key; render(); });
+      } }, [h('span', { class: 'thm__frame' }, [fr]), h('span', { class: 'theme-card__meta' }, [h('strong', { text: t.name }), h('span', { text: t.tagline })]), h('span', { class: 'theme-card__check' }, [ico('check')])]);
+      themeBox.appendChild(btn);
+    });
+    sec('Theme', [themeBox], 'Previews show your own content in each theme.');
+    setTimeout(function () {
+      scaleThumbs();
+      var frames = themeBox.querySelectorAll('iframe');
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.src = e.target.getAttribute('data-src'); io.unobserve(e.target); } }); }, { root: panel.parentElement, rootMargin: '200px' });
+        frames.forEach(function (f) { io.observe(f); });
+      } else frames.forEach(function (f) { f.src = f.getAttribute('data-src'); });
+    }, 0);
+
+    // ---- Layout
+    sec('Layout', [
+      choiceRow('Layout', 'layout', Object.keys(S.layouts).map(function (k) { return [k, S.layouts[k]]; }), 'stack', true),
+      h('p', { class: 'help', text: 'Grid and bento put links side by side. In bento, give each block a size in its settings.' }),
+      h('div', { class: 'field' }, [h('span', { class: 'label', text: 'Spacing' }), choiceRow('Spacing', 'gap', [['tight', 'Tight'], ['normal', 'Normal'], ['relaxed', 'Relaxed'], ['airy', 'Airy']], 'normal')]),
+      h('div', { class: 'field' }, [h('span', { class: 'label', text: 'Page width' }), choiceRow('Page width', 'width', [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']], 'normal')])
+    ]);
+
+    // ---- Background
+    var bgSec = sec('Background', []);
+    function drawBg() {
+      bgSec.innerHTML = ''; bgSec.appendChild(h('h3', { text: 'Background' }));
+      var types = [['theme', 'Theme'], ['solid', 'Colour'], ['gradient', 'Gradient'], ['image', 'Image'], ['animated', 'Animated'], ['video', 'Video']];
+      var seg = h('div', { class: 'choice', role: 'group', 'aria-label': 'Background type' });
+      types.forEach(function (o) {
+        seg.appendChild(h('button', { type: 'button', 'aria-pressed': String(design.bg_type === o[0]), onclick: function () {
+          design.bg_type = o[0];
+          if ((o[0] === 'solid' || o[0] === 'gradient') && !design.bg) design.bg = '#1E1B4B';
+          if (o[0] === 'gradient' && !design.bg2) design.bg2 = '#0F766E';
+          if (o[0] === 'animated' && !design.bg_anim) design.bg_anim = 'aurora';
+          drawBg(); if ((o[0] !== 'image' || design.bg_image) && (o[0] !== 'video' || design.bg_video)) saveDesign();
         } }, [o[1]]));
       });
-      return h('div', { class: 'field' }, [h('span', { class: 'label', text: label }), seg]);
+      bgSec.appendChild(seg);
+      var t = design.bg_type;
+      if (t === 'solid' || t === 'gradient') {
+        var row = h('div', { class: 'grid-2', style: 'gap:10px' }, [colorField(t === 'solid' ? 'Colour' : 'From', 'bg')]);
+        if (t === 'gradient') {
+          row.appendChild(colorField('To', 'bg2'));
+          bgSec.appendChild(row);
+          bgSec.appendChild(rangeField('Angle', 'bg_angle', 0, 360, 5, 160, '°'));
+        } else bgSec.appendChild(row);
+      }
+      if (t === 'animated') {
+        var anims = h('div', { class: 'choice', role: 'group', 'aria-label': 'Animation' });
+        Object.keys(S.bgAnims).forEach(function (k) {
+          anims.appendChild(h('button', { type: 'button', 'aria-pressed': String((design.bg_anim || 'aurora') === k), onclick: function () {
+            design.bg_anim = k; anims.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x.textContent === S.bgAnims[k])); }); saveDesign();
+          } }, [S.bgAnims[k]]));
+        });
+        bgSec.appendChild(anims);
+        bgSec.appendChild(h('div', { class: 'grid-2', style: 'gap:10px' }, [colorField('Base colour', 'bg', (S.themes.find(function (x) { return x.key === p.theme; }) || S.themes[0]).bg), colorField('Second colour', 'bg2')]));
+        bgSec.appendChild(h('p', { class: 'help', text: 'Colours blend with your accent. Motion stops automatically for visitors who prefer reduced motion.' }));
+      }
+      if (t === 'image') {
+        bgSec.appendChild(imageField({ label: 'Background image' }, design.bg_image, function (v) { design.bg_image = v; if (!v) design.bg_type = 'theme'; saveDesign(); drawBg(); }));
+        bgSec.appendChild(rangeField('Soften for readability', 'bg_dim', 0, 80, 5, 35, '%'));
+      }
+      if (t === 'video') {
+        bgSec.appendChild(fileButton('Upload video', 'video/mp4,video/webm', 'video', function (fn) { design.bg_video = fn; if (!fn) design.bg_type = 'theme'; saveDesign(); drawBg(); }, design.bg_video));
+        bgSec.appendChild(h('p', { class: 'help', text: 'MP4 (H.264) or WebM, under 12 MB. Loops silently. Keep it short and dark for readable text; it is replaced by your colour when visitors prefer reduced motion.' }));
+        bgSec.appendChild(rangeField('Darken for readability', 'bg_dim', 0, 80, 5, 35, '%'));
+      }
     }
-    wrap.appendChild(segFor('Corners', 'radius', [['theme', 'Theme'], ['square', 'Square'], ['rounded', 'Rounded'], ['pill', 'Pill']]));
-    wrap.appendChild(segFor('Alignment', 'align', [['', 'Theme'], ['center', 'Centre'], ['left', 'Left']]));
-    wrap.appendChild(segFor('Photo shape', 'avatar', [['', 'Theme'], ['circle', 'Circle'], ['squircle', 'Soft'], ['square', 'Square'], ['hidden', 'Hide']]));
+    drawBg();
+
+    // ---- Colours
+    var theme = S.themes.find(function (t) { return t.key === p.theme; }) || S.themes[0];
+    sec('Colours', [
+      h('div', { class: 'grid-2', style: 'gap:10px' }, [colorField('Text', 'text', theme.text), colorField('Accent', 'accent', theme.accent), colorField('Button', 'btn_bg', theme.btn_bg), colorField('Button text', 'btn_text', theme.btn_text)]),
+      h('p', { class: 'help', text: 'Leave a colour empty to use the theme’s. Check contrast so everyone can read your page.' })
+    ]);
+
+    // ---- Typography
+    var fonts = {}; Object.keys(S.fonts).forEach(function (k) { if (k !== 'custom' || design.font_custom) fonts[k] = k === 'custom' ? 'Your uploaded font' : S.fonts[k]; });
+    var fontSec = sec('Typography', [
+      h('div', { class: 'grid-2', style: 'gap:10px' }, [selectFrom('Headings', 'font_heading', fonts, '', S.fonts[theme.heading] || theme.heading), selectFrom('Body', 'font_body', fonts, '', theme.body)]),
+      rangeField('Text size', 'font_scale', 90, 125, 5, 100, '%'),
+      fileButton('Upload your own font (.woff2)', '.woff2,font/woff2', 'font', function (fn) {
+        if (fn) { design.font_custom = fn; design.font_heading = design.font_heading || 'custom'; } else { delete design.font_custom; if (design.font_heading === 'custom') delete design.font_heading; if (design.font_body === 'custom') delete design.font_body; }
+        saveDesign(); setTimeout(render, 400);
+      }, design.font_custom),
+      h('p', { class: 'help', text: 'Only upload fonts you have the licence to publish on the web.' })
+    ]);
+
+    // ---- Buttons & borders
+    sec('Buttons & borders', [
+      selectFrom('Button style', 'button', S.buttonStyles, '', S.buttonStyles[theme.button]),
+      h('div', { class: 'field' }, [h('span', { class: 'label', text: 'Corners' }), choiceRow('Corners', 'radius', [['theme', 'Theme'], ['square', 'Square'], ['rounded', 'Rounded'], ['pill', 'Pill']], 'theme')]),
+      h('div', { class: 'field' }, [h('span', { class: 'label', text: 'Border' }), choiceRow('Border', 'border', [['theme', 'Theme'], ['none', 'None'], ['thin', 'Thin'], ['thick', 'Thick']], 'theme')]),
+      h('div', { class: 'field' }, [h('span', { class: 'label', text: 'Alignment' }), choiceRow('Alignment', 'align', [['', 'Theme'], ['center', 'Centre'], ['left', 'Left']], '')]),
+      h('div', { class: 'field' }, [h('span', { class: 'label', text: 'Photo shape' }), choiceRow('Photo shape', 'avatar', [['', 'Theme'], ['circle', 'Circle'], ['squircle', 'Soft'], ['square', 'Square'], ['hidden', 'Hide']], '')])
+    ]);
+
+    // ---- Motion
     var anim = h('input', { type: 'checkbox', id: nextId('a') }); anim.checked = design.animations !== false;
     anim.addEventListener('change', function () { design.animations = anim.checked; saveDesign(); });
-    wrap.appendChild(h('label', { class: 'switch', for: anim.id }, [anim, h('span', { class: 'switch__track' }), h('span', { text: 'Entrance animations' })]));
-    wrap.appendChild(h('button', { type: 'button', class: 'btn btn--ghost btn--sm', onclick: function () {
-      saveProfile({ design: { bg_type: 'theme', bg: null, bg2: null, text: null, accent: null, btn_bg: null, btn_text: null, font_heading: null, font_body: null, button: null, radius: null, align: null, avatar: null, animations: true, bg_image: null } }).then(function () { S.profile.design = { bg_type: 'theme', animations: true }; render(); });
-    } }, ['Reset customisations']));
+    sec('Motion', [
+      selectFrom('Link animation', 'link_anim', S.linkAnims, '', 'None'),
+      selectFrom('Entrance', 'entrance', S.entrances, '', 'Rise'),
+      h('label', { class: 'switch', for: anim.id }, [anim, h('span', { class: 'switch__track' }), h('span', { text: 'Entrance animations' })]),
+      h('p', { class: 'help', text: 'Per-block animations are in each block’s settings. All motion respects visitors’ reduced-motion setting.' })
+    ]);
+
+    wrap.appendChild(h('button', { type: 'button', class: 'btn btn--ghost btn--sm', style: 'margin-top:8px', onclick: function () {
+      saveProfile({ design: { bg_type: 'theme' } }).then(function () { S.profile.design = { bg_type: 'theme' }; render(); });
+    } }, ['Reset all customisations']));
     return wrap;
   }
 
@@ -613,7 +706,7 @@
     wrap.appendChild(h('hr'));
     wrap.appendChild(h('h2', { text: 'Search & sharing' }));
     var seo = { seo_title: p.seo_title || '', seo_description: p.seo_description || '' };
-    var saveSeo = debounce(function () { saveProfile(seo).catch(function () {}); }, 650);
+    var saveSeo = debounceSave(function () { saveProfile(seo).catch(function () {}); }, 650);
     wrap.appendChild(fieldEl({ type: 'text', label: 'Page title', max: 120, placeholder: p.title, help: 'Shown in browser tabs, search results and link previews.' }, seo.seo_title, function (v) { seo.seo_title = v; saveSeo(); }, errors, 'seo_title'));
     wrap.appendChild(fieldEl({ type: 'textarea', label: 'Description', max: 300, placeholder: 'Defaults to your bio' }, seo.seo_description, function (v) { seo.seo_description = v; saveSeo(); }, errors, 'seo_description'));
     wrap.appendChild(imageField({ label: 'Social sharing image (1200×630 works best)' }, p.og_image_file, function (v) { saveProfile({ og_image: v || null }); }));
@@ -679,6 +772,39 @@
   // Keyboard: "n" opens the add-block sheet when focus isn't in a field.
   document.addEventListener('keydown', function (e) {
     if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); openAdd(); }
+  });
+
+
+  // ---------------------------------------------------------------- shell: publish, menu, bottom nav
+  var pubBtn = root.querySelector('[data-publish]');
+  paintPublish();
+  setSave('ok', S.profile.is_published ? 'All changes saved · live' : 'All changes saved · draft');
+  if (pubBtn) pubBtn.addEventListener('click', function () {
+    var next = !S.profile.is_published;
+    pubBtn.classList.add('is-busy');
+    saveProfile({ is_published: next }, true).then(function () {
+      window.ovlToast(next ? 'Published — your page is live' : 'Unpublished — your page is now a draft');
+    }).catch(function (e) { window.ovlToast((e.fields && Object.values(e.fields)[0]) || e.message, 'error'); })
+      .then(function () { pubBtn.classList.remove('is-busy'); paintPublish(); setSave('ok'); if (view.tab === 'page') render(); });
+  });
+  var menu = root.querySelector('[data-menu]');
+  if (menu) {
+    document.addEventListener('click', function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    menu.addEventListener('click', function (e) { if (e.target.closest('.menu__list button, .menu__list a')) setTimeout(function () { menu.open = false; }, 0); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu.open = false; });
+    var dup = menu.querySelector('[data-duplicate]');
+    if (dup) dup.addEventListener('click', function () {
+      api('POST', '/profiles/' + S.profile.id + '/duplicate').then(function (r) { window.ovlToast('Duplicated — opening the copy'); location.href = r.data.edit_url; })
+        .catch(function (e) { window.ovlToast(e.message, 'error'); });
+    });
+  }
+  root.querySelectorAll('[data-nav-tab]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.getAttribute('data-nav-tab');
+      if (t === 'preview') { root.classList.add('show-preview'); refreshPreview(); render(); return; }
+      root.classList.remove('show-preview'); view.tab = t; view.selected = null; view.draft = null;
+      history.replaceState(null, '', '?tab=' + t); render();
+    });
   });
 
   render();

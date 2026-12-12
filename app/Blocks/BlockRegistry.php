@@ -20,7 +20,7 @@ final class BlockRegistry
         foreach ([
             Types\LinkBlock::class, Types\FeaturedBlock::class, Types\SocialBlock::class, Types\HeadingBlock::class,
             Types\TextBlock::class, Types\ImageBlock::class, Types\GalleryBlock::class, Types\VideoBlock::class,
-            Types\ProductBlock::class, Types\ContactBlock::class, Types\SignupBlock::class, Types\DividerBlock::class,
+            Types\ProductBlock::class, Types\CarouselBlock::class, Types\ContactBlock::class, Types\SignupBlock::class, Types\DividerBlock::class,
         ] as $cls) {
             $r->register(new $cls());
         }
