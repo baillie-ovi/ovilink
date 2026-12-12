@@ -62,7 +62,7 @@ These are screenshots of the real application running the bundled demonstration 
 **Command line:**
 
 ```bash
-git clone <this repository> ovilink && cd ovilink
+git clone https://github.com/baillie-ovi/ovilink.git && cd ovilink
 php bin/ovilink install            # asks a few questions, sets up SQLite
 php bin/ovilink serve              # http://127.0.0.1:8080
 ```

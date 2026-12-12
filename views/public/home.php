@@ -13,7 +13,7 @@
             <p>Build a fast, accessible link-in-bio page with a drag-and-drop editor, fourteen distinct themes, your own domain and analytics that respect your visitors.</p>
             <div class="row">
                 <?php if ($canRegister): ?><a class="btn btn--primary btn--lg" href="<?= e(path('register')) ?>">Create your page — free</a><?php endif; ?>
-                <a class="btn btn--lg" href="<?= e(\OviLink\Core\Env::get('PROJECT_URL', 'https://links.ovistack.co')) ?>" rel="noopener">Self-host it</a>
+                <a class="btn btn--lg" href="<?= e(\OviLink\Core\Env::get('PROJECT_URL', 'https://github.com/baillie-ovi/ovilink')) ?>" rel="noopener">Self-host it</a>
             </div>
             <?php if ($profileCount > 0): ?><p class="small subtle" style="margin-top:14px"><?= number_format($profileCount) ?> page<?= $profileCount === 1 ? '' : 's' ?> live on this server.</p><?php endif; ?>
         </div>
