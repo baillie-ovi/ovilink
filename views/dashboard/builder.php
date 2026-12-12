@@ -27,6 +27,7 @@ $title = 'Editing ' . $profile['title'];
                 <button type="button" data-copy="<?= e(url($profile['slug'])) ?>"><?= icon('copy') ?>Copy link</button>
                 <button type="button" data-open-qr><?= icon('qr') ?>QR code</button>
                 <a href="<?= e(path('dashboard/p/' . $profile['id'] . '/analytics')) ?>"><?= icon('chart') ?>Analytics</a>
+                <a href="<?= e(path('dashboard/p/' . $profile['id'] . '/paste-links')) ?>"><?= icon('link') ?>Paste links</a>
                 <button type="button" data-duplicate><?= icon('layers') ?>Duplicate page</button>
                 <button type="button" data-ui-theme><?= icon('sun') ?>Light / dark editor</button>
                 <button type="button" data-pwa-install hidden><?= icon('phone') ?>Install as app</button>

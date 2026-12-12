@@ -27,17 +27,17 @@ $title = '';
     <div class="mk-hero__glow" aria-hidden="true"></div>
     <div class="mk-hero__copy">
         <a class="mk-pill" href="<?= e($repo) ?>" rel="noopener"><span class="mk-dot"></span> Free &amp; open source · MIT licence</a>
-        <h1>One link.<br>Beautifully <em>yours</em>.</h1>
+        <h1>One link.<br>Make it <em>yours</em>.</h1>
         <p class="mk-lead">A visual page builder, fourteen themes with real personality, your own domain and analytics that never track your visitors. Host it with us or on your own server — nothing is locked.</p>
         <div class="mk-actions">
-            <a class="mk-btn mk-btn--solid mk-btn--lg" href="<?= e($cta[1]) ?>"><?= e($cta[0]) ?></a>
-            <a class="mk-btn mk-btn--outline mk-btn--lg" href="<?= e(path('docs/self-hosting')) ?>">Self-host in minutes</a>
+            <a class="mk-btn mk-btn--solid mk-btn--lg" href="#try-demo">Try the demo</a>
+            <a class="mk-btn mk-btn--outline mk-btn--lg" href="<?= e($cta[1]) ?>"><?= e($cta[0]) ?></a>
         </div>
         <ul class="mk-facts" aria-label="At a glance">
             <li><strong><?= count($themes) ?></strong> themes</li><li><strong><?= $blockCount ?></strong> block types</li><li><strong>0</strong> cookies on your page</li>
         </ul>
     </div>
-    <div class="mk-hero__stage" data-demo data-ex="<?= e(path('examples')) ?>">
+    <div class="mk-hero__stage" id="try-demo" data-demo data-ex="<?= e(path('examples')) ?>">
         <div class="mk-phone mk-phone--lg"><iframe data-demo-frame title="Live example page" src="<?= e($ex('ovi')) ?>"></iframe></div>
         <div class="mk-demo__ctl">
             <div class="mk-seg" role="group" aria-label="Example page">
@@ -50,6 +50,19 @@ $title = '';
         </div>
     </div>
 </section>
+
+<?php if ($featuredExample): ?>
+<section class="mk-sec mk-sec--alt" id="live-example">
+    <div class="mk-sec__head">
+        <span class="mk-eyebrow">In the wild</span>
+        <h2><?= e($featuredExample['title']) ?></h2>
+        <p>A real page built with OviLink.</p>
+        <div class="mk-actions mk-actions--center">
+            <a class="mk-btn mk-btn--outline" href="<?= e(path($featuredExample['slug'])) ?>">See the live page</a>
+        </div>
+    </div>
+</section>
+<?php endif; ?>
 
 <section class="mk-sec" id="features">
     <div class="mk-sec__head"><span class="mk-eyebrow">Features</span><h2>A design tool, not a list of buttons.</h2><p>Everything you'd expect from a paid link-in-bio service — free, with nothing held back.</p></div>

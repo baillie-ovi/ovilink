@@ -71,6 +71,8 @@ final class Routes
         $r->post('/dashboard/p/{id:\d+}/duplicate', [C\DashboardController::class, 'duplicateProfile'], $u + ['limit' => ['newprofile', 20, 3600]]);
         $r->post('/dashboard/import', [C\DashboardController::class, 'import'], $u + ['limit' => ['import', 10, 3600]]);
         $r->get('/dashboard/p/{id:\d+}', [C\DashboardController::class, 'builder'], $u);
+        $r->get('/dashboard/p/{id:\d+}/paste-links', [C\DashboardController::class, 'pasteLinks'], $u);
+        $r->post('/dashboard/p/{id:\d+}/paste-links', [C\DashboardController::class, 'pasteLinks'], $u + ['limit' => ['pasteLinks', 30, 3600]]);
         $r->get('/dashboard/p/{id:\d+}/analytics', [C\DashboardController::class, 'analytics'], $u);
         $r->get('/dashboard/p/{id:\d+}/analytics.csv', [C\DashboardController::class, 'analyticsCsv'], $u);
         $r->get('/dashboard/p/{id:\d+}/audience', [C\DashboardController::class, 'subscribers'], $u);

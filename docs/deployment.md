@@ -84,6 +84,10 @@ Also keep a copy of `.env`. `APP_KEY` signs sessions and form tokens.
 2. Replace the application files (keep `.env`, `storage/` and `plugins/blocks/` custom plugins).
 3. Run `php bin/ovilink migrate` (or open *Admin*, which shows pending migrations).
 4. Check *Admin → Overview → System health*.
+5. Fetch the actual CSS and JavaScript URLs from the homepage. Check that they return
+   the expected content types, not a 403 or a PHP page. On shared hosting, public
+   static assets usually need mode 0644 and their directories need to be traversable.
+   Do not loosen permissions on configuration or storage.
 
 ## Docker
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-rc.2
+
+- Shorter mobile hero and a prominent interactive demo.
+- Paste up to 20 links from the builder, preview them, and skip existing URLs.
+- Optional hosted example card, shown only for a published profile owned by an active user.
+
 ## 1.1.0-rc.1 — 2026-12-12
 
 ### Fixed

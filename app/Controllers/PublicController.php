@@ -19,7 +19,13 @@ final class PublicController extends Controller
         // Profiles live at /{slug}; only a verified custom domain may map its
         // own root to a profile (see App::dispatch and Routes::domain).
         $count = (int) $this->app->db()->value('SELECT COUNT(*) FROM profiles WHERE is_published = 1');
+        $slug = strtolower(trim((string) Env::get('MARKETING_EXAMPLE_SLUG', '')));
+        $example = $slug === '' ? null : $this->app->db()->one(
+            'SELECT p.slug, p.title FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.slug = ? AND p.is_published = ? AND u.status = ?',
+            [$slug, true, 'active']
+        );
         return $this->view('public/home', [
+            'featuredExample' => $example,
             'siteName' => $s->get('site_name'),
             'tagline' => $s->get('homepage_tagline'),
             'canRegister' => $s->get('registration') === 'open' && !$s->bool('single_user'),

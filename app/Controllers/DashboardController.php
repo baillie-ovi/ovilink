@@ -118,6 +118,45 @@ final class DashboardController extends Controller
         return $this->view('dashboard/builder', ['profile' => $p, 'bootstrap' => $bootstrap, 'tab' => $req->query['tab'] ?? 'blocks', 'welcome' => isset($req->query['welcome'])], 'layouts/builder');
     }
 
+    public function pasteLinks(Request $req, string $id): Response
+    {
+        $u = $this->user();
+        $p = $this->ownedProfile($id);
+        $input = is_string($req->post['links'] ?? null) ? $req->post['links'] : '';
+        $rows = [];
+        $error = null;
+        if ($req->method === 'POST') {
+            try {
+                $rows = \OviLink\Services\PastedLinks::parse($input);
+                if (($req->post['stage'] ?? '') === 'add') {
+                    $this->app->db()->transaction(function () use ($rows, $u, $p) {
+                        $existing = [];
+                        foreach ($this->app->profiles()->blocks((int) $p['id']) as $block) {
+                            if ($block['type'] === 'link') {
+                                $existing[$block['data']['url'] ?? ''] = true;
+                            }
+                        }
+                        $added = 0;
+                        foreach ($rows as $row) {
+                            if (!isset($existing[$row['url']])) {
+                                $this->app->profiles()->addBlock($u, $p, 'link', ['data' => $row], $this->app->entitlements());
+                                $added++;
+                            }
+                        }
+                        $this->app->flash('ok', $added . ' link(s) added. Links already on your page were skipped.');
+                    });
+                    return $this->redirect('dashboard/p/' . $p['id']);
+                }
+            } catch (HttpException $e) {
+                $error = $e->status === 403 ? 'These links would exceed this page’s block limit. No links were added.' : $e->getMessage();
+                $rows = [];
+            }
+        }
+        return $this->view('dashboard/paste-links', [
+            'profile' => $p, 'input' => mb_substr($input, 0, 12000), 'rows' => $rows, 'error' => $error,
+        ], 'layouts/app', $error === null ? 200 : 422);
+    }
+
     public function analytics(Request $req, string $id): Response
     {
         $p = $this->ownedProfile($id);

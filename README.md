@@ -55,6 +55,10 @@ These are screenshots of the real application running the bundled demonstration 
 |---|---|---|---|
 | ![](docs/screenshots/profile-maya-quinn.webp) | ![](docs/screenshots/profile-north-street-coffee.webp) | ![](docs/screenshots/profile-the-velvet-hours.webp) | ![](docs/screenshots/profile-dr-ada-okafor.webp) |
 
+## Try OviLink
+
+[Explore the interactive demo or see a live page](https://links.ovistack.co/). Switching from another link page? In the builder, choose **More actions → Paste links**, preview your URLs, and add them in one go.
+
 ## Quick start
 
 **Shared hosting (cPanel, Plesk, DirectAdmin):** upload the release zip, point your domain's document root at `public/`, then open the site. The installer takes one screen. See the [installation guide](docs/installation.md).
