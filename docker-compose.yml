@@ -1,0 +1,9 @@
+# docker compose up -d  → http://localhost:8080 (finish setup in the browser)
+services:
+  ovilink:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    ports: ["8080:80"]
+    volumes: ["ovilink-storage:/var/www/ovilink/storage"]
+    restart: unless-stopped
+volumes:
+  ovilink-storage:

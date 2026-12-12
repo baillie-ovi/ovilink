@@ -1,0 +1,9 @@
+/.env
+/config/plans.php
+/node_modules/
+/tests/e2e/output/
+/tests/e2e/.venv/
+*.sqlite
+*.sqlite-*
+.DS_Store
+/dist/

@@ -1,0 +1,7 @@
+/*
+!.gitignore
+!.htaccess
+!/database/
+!/uploads/
+!/logs/
+!/cache/

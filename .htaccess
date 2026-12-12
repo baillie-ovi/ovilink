@@ -1,0 +1,13 @@
+# Used only when the whole OviLink folder is the web root (shared hosting
+# fallback). Everything is routed into public/ and private folders are denied.
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(app|bin|config|database|docs|storage|tests|plugins/blocks/[^/]+/[^/]+\.php|vendor|docker|examples)(/|$) - [F,L]
+    RewriteRule ^(\.env|\.git|composer\.(json|lock)|VERSION|.*\.md)$ - [F,L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

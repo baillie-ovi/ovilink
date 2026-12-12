@@ -1,0 +1,21 @@
+# docker compose -f docker/compose.postgres.yml up -d
+# In the installer choose PostgreSQL: host "db", database "ovilink", user "ovilink",
+# and the password you set in POSTGRES_PASSWORD below.
+services:
+  ovilink:
+    build: { context: .., dockerfile: docker/Dockerfile }
+    ports: ["8080:80"]
+    volumes: ["ovilink-storage:/var/www/ovilink/storage"]
+    depends_on: [db]
+    restart: unless-stopped
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ovilink
+      POSTGRES_USER: ovilink
+      POSTGRES_PASSWORD: change-me-please
+    volumes: ["ovilink-db:/var/lib/postgresql/data"]
+    restart: unless-stopped
+volumes:
+  ovilink-storage:
+  ovilink-db:

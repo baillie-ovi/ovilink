@@ -1,0 +1,222 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+/*
+ * OviLink command-line tool.
+ *   php bin/ovilink help
+ */
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+require dirname(__DIR__) . '/app/bootstrap.php';
+
+use OviLink\App;
+use OviLink\Core\Auth;
+use OviLink\Core\Database;
+use OviLink\Core\Env;
+use OviLink\Core\Migrator;
+use OviLink\Core\Request;
+use OviLink\Services\Backup;
+use OviLink\Services\Settings;
+
+$argv = $_SERVER['argv'];
+array_shift($argv);
+$cmd = array_shift($argv) ?? 'help';
+$opts = [];
+$args = [];
+foreach ($argv as $a) {
+    if (preg_match('/^--([a-z0-9-]+)(?:=(.*))?$/', $a, $m)) {
+        $opts[$m[1]] = $m[2] ?? true;
+    } else {
+        $args[] = $a;
+    }
+}
+
+function out(string $s = ''): void { fwrite(STDOUT, $s . "\n"); }
+function fail(string $s): never { fwrite(STDERR, "Error: $s\n"); exit(1); }
+function ask(string $q, ?string $default = null, bool $secret = false): string
+{
+    fwrite(STDOUT, $q . ($default !== null ? " [$default]" : '') . ': ');
+    if ($secret && DIRECTORY_SEPARATOR === '/') { system('stty -echo'); }
+    $v = trim((string) fgets(STDIN));
+    if ($secret && DIRECTORY_SEPARATOR === '/') { system('stty echo'); fwrite(STDOUT, "\n"); }
+    return $v === '' && $default !== null ? $default : $v;
+}
+function boot(): App
+{
+    if (!App::installed()) {
+        fail('OviLink is not installed yet. Run: php bin/ovilink install');
+    }
+    $app = new App();
+    $app->req = new Request('GET', '/', server: ['HTTP_HOST' => parse_url((string) Env::get('APP_URL'), PHP_URL_HOST) ?: 'localhost']);
+    return $app;
+}
+
+switch ($cmd) {
+    case 'install':
+        if (App::installed() && empty($opts['force'])) {
+            fail('Already installed (INSTALLED=1 in .env). Use --force to reinstall into an empty database.');
+        }
+        $interactive = empty($opts['no-interaction']);
+        $get = fn (string $k, string $q, ?string $d = null, bool $secret = false) => $opts[$k] ?? ($interactive ? ask($q, $d, $secret) : ($d ?? fail("--$k is required")));
+        $url = rtrim($get('url', 'Public URL', 'http://localhost:8080'), '/');
+        $driver = $get('db', 'Database driver (sqlite, pgsql, mysql)', 'sqlite');
+        $cfg = ['driver' => $driver];
+        if ($driver === 'sqlite') {
+            $cfg['database'] = $get('db-path', 'SQLite file', 'storage/database/ovilink.sqlite');
+        } else {
+            $cfg['host'] = $get('db-host', 'Database host', '127.0.0.1');
+            $cfg['port'] = $get('db-port', 'Database port', $driver === 'pgsql' ? '5432' : '3306');
+            $cfg['database'] = $get('db-name', 'Database name', 'ovilink');
+            $cfg['username'] = $get('db-user', 'Database user', 'ovilink');
+            $cfg['password'] = $get('db-password', 'Database password', '', true);
+        }
+        $name = $get('admin-name', 'Your name', 'Admin');
+        $email = strtolower($get('admin-email', 'Admin email'));
+        $password = $get('admin-password', 'Admin password (10+ characters)', null, true);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { fail('Invalid email.'); }
+        if (mb_strlen($password) < 10) { fail('Password must be at least 10 characters.'); }
+        $single = ($opts['mode'] ?? ($interactive ? ask('Mode: multi (many users) or single (just you)', 'multi') : 'multi')) === 'single';
+        $db = Database::fromConfig($cfg);
+        $ran = (new Migrator($db))->migrate();
+        if ((int) $db->value('SELECT COUNT(*) FROM users') > 0) {
+            fail('That database already has users. Restore your .env instead.');
+        }
+        $now = time();
+        $uid = $db->insert('users', ['email' => $email, 'password_hash' => Auth::hashPassword($password), 'name' => $name, 'role' => 'admin', 'status' => 'active', 'plan' => 'selfhosted', 'email_verified_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+        $s = new Settings($db);
+        $s->set('site_name', (string) ($opts['site-name'] ?? 'OviLink'));
+        $s->set('single_user', $single ? '1' : '0');
+        $s->set('registration', $single ? 'closed' : 'open');
+        $env = ['APP_URL' => $url, 'APP_KEY' => bin2hex(random_bytes(32)), 'APP_DEBUG' => 'false', 'INSTALLED' => '1', 'DB_DRIVER' => $driver];
+        foreach (['database' => 'DB_DATABASE', 'host' => 'DB_HOST', 'port' => 'DB_PORT', 'username' => 'DB_USERNAME', 'password' => 'DB_PASSWORD'] as $k => $e) {
+            if (isset($cfg[$k])) { $env[$e] = (string) $cfg[$k]; }
+        }
+        $env += ['MAIL_DRIVER' => 'log', 'TRUST_PROXY' => 'false'];
+        Env::write(Env::file(), $env);
+        out('Migrations: ' . count($ran) . ' applied.');
+        out("Admin account: $email (id $uid)");
+        out('Configuration written to ' . Env::file());
+        if (!empty($opts['demo'])) {
+            $app = boot();
+            $made = OviLink\Demo::seedFor($app, $uid);
+            out('Demo profiles: ' . implode(', ', array_map(fn ($p) => '/' . $p['slug'], $made)));
+        }
+        out("Done. Open $url and sign in.");
+        break;
+
+    case 'migrate':
+        $app = boot();
+        $ran = (new Migrator($app->db()))->migrate();
+        out($ran ? 'Applied: ' . implode(', ', $ran) : 'Nothing to migrate.');
+        break;
+
+    case 'create-admin':
+    case 'create-user':
+        $app = boot();
+        $email = strtolower($opts['email'] ?? ask('Email'));
+        $name = $opts['name'] ?? ask('Name', 'Admin');
+        $pw = $opts['password'] ?? ask('Password (10+ characters)', null, true);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($pw) < 10) { fail('Valid email and 10+ character password required.'); }
+        if ($app->db()->value('SELECT 1 FROM users WHERE email = ?', [$email])) { fail('That email already exists.'); }
+        $id = $app->db()->insert('users', ['email' => $email, 'password_hash' => Auth::hashPassword($pw), 'name' => $name, 'role' => $cmd === 'create-admin' ? 'admin' : 'user', 'status' => 'active', 'plan' => 'selfhosted', 'email_verified_at' => time(), 'created_at' => time(), 'updated_at' => time()]);
+        out(ucfirst($cmd === 'create-admin' ? 'admin' : 'user') . " created (id $id).");
+        break;
+
+    case 'reset-password':
+        $app = boot();
+        $email = strtolower($opts['email'] ?? ask('Email'));
+        $pw = $opts['password'] ?? ask('New password (10+ characters)', null, true);
+        if (mb_strlen($pw) < 10) { fail('Password must be at least 10 characters.'); }
+        $n = $app->db()->update('users', ['password_hash' => Auth::hashPassword($pw), 'updated_at' => time()], 'email = ?', [$email]);
+        $app->db()->run('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email = ?)', [$email]);
+        out($n ? 'Password updated.' : 'No user with that email.');
+        break;
+
+    case 'demo':
+        $app = boot();
+        $uid = (int) ($opts['user'] ?? $app->db()->value("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1"));
+        if (!$uid) { fail('No user to own the demo profiles.'); }
+        $made = OviLink\Demo::seedFor($app, $uid);
+        out($made ? 'Created: ' . implode(', ', array_map(fn ($p) => '/' . $p['slug'], $made)) : 'Demo profiles already exist.');
+        if (!empty($opts['sample-stats'])) {
+            out('Added ' . OviLink\Demo::sampleStats($app) . ' days of SAMPLE analytics to the demo profiles (synthetic, for screenshots).');
+        }
+        break;
+
+    case 'backup':
+        $app = boot();
+        $file = $args[0] ?? OVILINK_ROOT . '/storage/backups/ovilink-' . gmdate('Ymd-His') . '.zip';
+        if (!is_dir(dirname($file))) { mkdir(dirname($file), 0750, true); }
+        $m = (new Backup($app->db(), $app->uploads()->dir()))->create($file);
+        $zip = new ZipArchive();
+        if ($zip->open($file) !== true || $zip->getFromName('manifest.json') === false) { fail('Backup verification failed.'); }
+        $zip->close();
+        out("Backup written and verified: $file");
+        out('Rows: ' . json_encode($m['tables']) . ', uploads: ' . $m['uploads']);
+        break;
+
+    case 'restore':
+        $app = boot();
+        $file = $args[0] ?? fail('Usage: php bin/ovilink restore <backup.zip> [--yes]');
+        if (!is_file($file)) { fail("No such file: $file"); }
+        if (empty($opts['yes']) && strtolower(ask('This REPLACES all data in the current database. Type "restore" to continue')) !== 'restore') { fail('Cancelled.'); }
+        $r = (new Backup($app->db(), $app->uploads()->dir()))->restore($file);
+        out('Restored rows: ' . json_encode($r['tables']) . ', uploads: ' . $r['uploads']);
+        out('All sessions were cleared; users must sign in again.');
+        break;
+
+    case 'cron':
+        $app = boot();
+        out(json_encode((new OviLink\Maintenance($app))->run(empty($opts['no-dns'])), JSON_PRETTY_PRINT));
+        break;
+
+    case 'health':
+        $app = boot();
+        $db = $app->db();
+        out('OviLink ' . OVILINK_VERSION . ' · PHP ' . PHP_VERSION . ' · ' . $db->driver() . ' ' . $db->serverVersion());
+        $pending = (new Migrator($db))->pending();
+        out('Migrations pending: ' . count($pending));
+        out('Users: ' . $db->value('SELECT COUNT(*) FROM users') . ' · Profiles: ' . $db->value('SELECT COUNT(*) FROM profiles'));
+        out('Storage writable: ' . (is_writable(OVILINK_ROOT . '/storage') ? 'yes' : 'NO'));
+        out('Block types: ' . implode(', ', array_keys($app->blocks()->all())));
+        foreach ($app->blocks()->pluginErrors() as $k => $e) { out("Plugin error [$k]: $e"); }
+        exit($pending ? 2 : 0);
+
+    case 'integrations:sync':
+        $app = boot();
+        $oa = new OviLink\Integrations\OviAnalytics();
+        if (!$oa->configured()) { fail('Ovi Analytics is not configured (OVI_ANALYTICS_ENDPOINT, OVI_ANALYTICS_KEY).'); }
+        $day = $opts['day'] ?? gmdate('Y-m-d', time() - 86400);
+        $rows = [];
+        foreach ($app->db()->all('SELECT id, slug FROM profiles') as $p) {
+            $s = $app->analytics()->summary((int) $p['id'], $day, $day)['totals'];
+            $rows[] = ['profile_id' => (int) $p['id'], 'slug' => $p['slug'], 'day' => $day, 'views' => $s['views'], 'visitors' => $s['visitors'], 'clicks' => $s['clicks']];
+        }
+        $r = $oa->push($rows);
+        out($r['ok'] ? 'Sent ' . count($rows) . " rows for $day." : 'Failed: ' . ($r['error'] ?? 'HTTP ' . $r['status']));
+        break;
+
+    case 'serve':
+        $host = $opts['host'] ?? '127.0.0.1';
+        $port = (int) ($opts['port'] ?? 8080);
+        out("OviLink running at http://$host:$port (Ctrl+C to stop)");
+        passthru(escapeshellarg(PHP_BINARY) . ' -S ' . escapeshellarg("$host:$port") . ' -t ' . escapeshellarg(OVILINK_ROOT . '/public') . ' ' . escapeshellarg(OVILINK_ROOT . '/public/index.php'));
+        break;
+
+    default:
+        out('OviLink ' . OVILINK_VERSION . " — command-line tool\n");
+        out('  install [--url= --db=sqlite|pgsql|mysql --admin-email= --admin-password= --mode=multi|single --demo --no-interaction]');
+        out('  migrate                 Apply database migrations');
+        out('  create-admin|create-user [--email= --name= --password=]');
+        out('  reset-password          [--email= --password=]');
+        out('  demo [--sample-stats]   Create the demonstration profiles (optionally with synthetic analytics)');
+        out('  backup [file.zip]       Back up database + uploads (verified)');
+        out('  restore <file.zip>      Restore a backup into this database');
+        out('  cron [--no-dns]         Housekeeping; schedule every 15 minutes');
+        out('  health                  Show installation status');
+        out('  integrations:sync       Push yesterday\'s totals to Ovi Analytics');
+        out('  serve [--host= --port=] Run the PHP development server');
+}

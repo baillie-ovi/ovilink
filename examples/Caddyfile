@@ -1,0 +1,23 @@
+# Caddy in front of OviLink with PHP-FPM.
+# Issues certificates automatically for the main host AND for users' verified
+# custom domains (on-demand TLS gated by OviLink's /internal/tls-check).
+{
+    on_demand_tls {
+        ask https://links.example.com/internal/tls-check
+    }
+}
+
+links.example.com {
+    root * /var/www/ovilink/public
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+}
+
+https:// {
+    tls {
+        on_demand
+    }
+    root * /var/www/ovilink/public
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+}

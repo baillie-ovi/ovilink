@@ -1,0 +1,6 @@
+# Housekeeping every 15 minutes (set DISABLE_PSEUDO_CRON=true in .env)
+*/15 * * * * php /var/www/ovilink/bin/ovilink cron > /dev/null 2>&1
+# Nightly verified backup at 03:20
+20 3 * * * php /var/www/ovilink/bin/ovilink backup > /dev/null 2>&1
+# Optional: push yesterday's totals to Ovi Analytics
+40 3 * * * php /var/www/ovilink/bin/ovilink integrations:sync > /dev/null 2>&1

@@ -1,0 +1,7 @@
+.git
+storage/database/*.sqlite*
+storage/uploads/*
+!storage/uploads/.gitignore
+.env
+tests/e2e/output
+docs/screenshots

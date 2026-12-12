@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.woff2 binary
+*.webp binary
+*.png binary
+/tests export-ignore
+/docs/screenshots export-ignore
+/.github export-ignore
